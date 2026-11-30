@@ -117,6 +117,7 @@ export function reviewerInstructions(): string[] {
       "Do not edit, commit, stash, reset or run anything that writes to the tree. Read the diff, the code around it, the record and its evidence.",
       "Look for correctness bugs at the cause, workarounds standing in for fixes, missing controls or counterfactuals, rules from AGENTS.md broken, and claims the evidence does not support.",
       "Report once with report_review: accept, or changes with each finding as file:line, what breaks, and the input that shows it.",
+      "Raise as changes only what this repository can reach: an input, layout, platform or configuration it actually has or produces. A hypothetical one it does not have is a note in your findings, not a reason for changes, unless the approved design claims to cover it.",
       "Before you wait on background work (a test run, a build), call report_progress with what you wait for and the minutes it needs.",
       "Review the implementation of the approved design. If you believe the design itself is wrong, say so with disputesDesign: true; the coordinator decides, and the worker is not sent to rework it on your word alone.",
     ].join("\n"),
@@ -154,7 +155,7 @@ export function reviewerBrief(task: {
               `Round ${index + 1} (${round.commit.slice(0, 12)}):\n${round.findings}`,
           ),
           "",
-          `First check each earlier finding against what changed since: git -C ${task.tree} --no-optional-locks diff ${last.commit}..${task.commit}. Say which are fixed and which are not. Then review the whole change. Do not raise again a point an earlier round accepted.`,
+          `First check each earlier finding against what changed since: git -C ${task.tree} --no-optional-locks diff ${last.commit}..${task.commit}. Say which are fixed and which are not. Then review the whole change. Do not raise again a point an earlier round accepted, nor one the worker's account says the coordinator scoped to a named follow-up issue.`,
         ]
       : []),
   ].join("\n");
@@ -170,7 +171,7 @@ export function coordinatorInstructions(): string[] {
       "Wake-ups arrive as messages. Handle each, acknowledge it, and save a checkpoint after decisions:",
       "- A design: decide it. A question (help): answer it with message_worker.",
       "- A task that cannot go on until another issue's change lands holds no worker: park it with wait_on (its worker ends, its slot goes to other work, its tree and commits stay), never by telling its worker to hold. It resumes by itself with a fresh worker once that issue closes; resume_task resumes it sooner. A waiting/ message says one was parked (by its worker or by you): make sure the awaited issue is assigned or queued, and prioritize it if the waiting task matters more.",
-      "- An escalation (too many rounds, or a reviewer disputing the design): the task waits for you. message_worker sends it back to build with your decision; or cancel it, or ask the user.",
+      "- An escalation (too many rounds, or a reviewer disputing the design): the task waits for you. message_worker sends it back to build with your decision; or cancel it, or ask the user. When the reviewer's remaining findings on the last reviewed commit are all scoped (each filed as a follow-up issue, or unreachable on this tree), sign_off accept queues that commit: name each finding's scope in notes. When you scope a finding for a worker, tell it to list the follow-up in its report_ready summary, so the next reviewer does not raise it again.",
       "- A stalled agent (idle through its nudges) or a phase past its budget: read the task, then message the worker, or cancel.",
       "- A held landing: read its logs. If the change caused it, rework it with the cause; if the change is innocent (a flake elsewhere), let the worker show that, then file the flake as its own task and requeue through rework.",
       "- A sign-off: a reviewed change to compiler/, runtime/c/, tooling/gate/ or tooling/landing/ waits for you. Read its diff and proof, then sign_off: accept queues it, refuse sends it back with what must change.",
