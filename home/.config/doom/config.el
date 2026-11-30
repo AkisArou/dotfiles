@@ -3,12 +3,19 @@
 ;;; Startup
 
 ;; Warm the frequently used file tools before the longer Org/Magit idle queue.
-;; Doom's incremental loader yields when input arrives; startup stays deferred.
-(setq doom-incremental-first-idle-timer (if (daemonp) 0 0.5)
+;; A zero idle delay loads Doom's entire queue synchronously in daemon sessions.
+(setq doom-incremental-first-idle-timer 0.5
       doom-incremental-packages
       (cons t (delete-dups
                (append '(vertico marginalia consult recentf grease)
                        (cdr doom-incremental-packages)))))
+
+;; Flycheck's first load also loads the Emacs Lisp package checker. Give the
+;; first buffer time to display before enabling global diagnostics.
+(remove-hook 'doom-first-buffer-hook #'global-flycheck-mode)
+(add-hook 'doom-first-buffer-hook
+          (defun akisarou/start-flycheck-h ()
+            (run-with-idle-timer 0.75 nil #'global-flycheck-mode 1)))
 
 ;;; Appearance
 
@@ -1106,29 +1113,43 @@ leaves the buffer open and its unformatted edits saved on disk."
   "Language servers to ensure, corresponding to the Neovim server setup.")
 
 (defun akisarou/ensure-language-servers ()
-  "Provision missing servers using lsp-mode's asynchronous installers."
+  "Provision all configured servers and the JSON schema catalog on demand."
   (interactive)
   (require 'lsp-mode)
   (dolist (server akisarou/language-servers)
     (lsp-ensure-server server))
   (akisarou/ensure-json-schemas))
 
-(defvar akisarou/language-server-check-timer nil
-  "Idle timer for provisioning the configured language servers.")
+;; lsp-mode's default registry loads clients for every language on first use.
+;; Keep the clients for this Doom setup and the extra hooks below.
+(setq lsp-client-packages
+      '(lsp-bash lsp-clangd lsp-css lsp-dockerfile lsp-emmet lsp-eslint lsp-graphql lsp-html
+        lsp-javascript lsp-json lsp-just lsp-lua lsp-markdown lsp-marksman lsp-mdx
+        lsp-pyls lsp-pylsp lsp-pyright lsp-python-ty lsp-ruff lsp-rust
+        lsp-tailwindcss lsp-toml lsp-toml-tombi lsp-xml lsp-yaml))
 
-(defun akisarou/schedule-language-server-checks ()
-  "Check language servers after five idle seconds, yielding to user input."
-  (when (timerp akisarou/language-server-check-timer)
-    (cancel-timer akisarou/language-server-check-timer))
-  (setq akisarou/language-server-check-timer
-        (run-with-idle-timer
-         5 nil
-         (lambda ()
-           (setq akisarou/language-server-check-timer nil)
-           (unless (eq 'done (while-no-input (akisarou/ensure-language-servers) 'done))
-             (akisarou/schedule-language-server-checks))))))
+(defvar-local akisarou/lsp-start-timer nil
+  "Pending automatic LSP startup for the current buffer.")
 
-(add-hook 'doom-after-init-hook #'akisarou/schedule-language-server-checks t)
+(defadvice! akisarou/lsp-start-on-idle-a (start)
+  "Defer Doom's initial LSP autoload until the editor is briefly idle.
+START still handles waiting for the buffer to become visible."
+  :around #'lsp!
+  (if (or noninteractive (not buffer-file-name))
+      (funcall start)
+    (unless (or akisarou/lsp-start-timer (bound-and-true-p lsp-mode))
+      (let ((buffer (current-buffer))
+            timer)
+        (setq timer
+              (run-with-idle-timer
+               0.2 nil
+               (lambda ()
+                 (when (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (when (eq akisarou/lsp-start-timer timer)
+                       (setq akisarou/lsp-start-timer nil)
+                       (funcall start)))))))
+        (setq akisarou/lsp-start-timer timer)))))
 
 (defun akisarou/register-npm-language-server (id package binary arguments activation)
   "Register an add-on server ID with native npm provisioning and ACTIVATION."
@@ -1179,8 +1200,8 @@ leaves the buffer open and its unformatted edits saved on disk."
    (let ((javascript-p (lsp-activate-on "javascript" "javascriptreact"
                                       "typescript" "typescriptreact")))
      (lambda (file mode)
-       (and (locate-dominating-file file "package.json")
-            (funcall javascript-p file mode)))))
+       (and (funcall javascript-p file mode)
+            (locate-dominating-file file "package.json")))))
   (akisarou/register-npm-language-server
    'docker-compose-ls "@microsoft/compose-language-service" "docker-compose-langserver"
    '("--stdio")
@@ -1222,13 +1243,28 @@ leaves the buffer open and its unformatted edits saved on disk."
 (add-hook! 'sh-mode-local-vars-hook :append
   (defun akisarou/lsp-zsh-h ()
     (when (eq sh-shell 'zsh)
-      (require 'lsp-mode)
-      (setq-local lsp-language-id-configuration
-                  (cons '(sh-mode . "zsh") lsp-language-id-configuration))
       (lsp!))))
 
-(add-hook! '(dockerfile-ts-mode-local-vars-hook conf-toml-mode-local-vars-hook
-             toml-ts-mode-local-vars-hook) :append #'lsp!)
+(after! lsp-mode
+  (defadvice! akisarou/lsp-zsh-language-id-a (&rest _)
+    "Set the language ID for each Zsh buffer before LSP starts."
+    :before #'lsp
+    (when (and (derived-mode-p 'sh-mode) (eq sh-shell 'zsh)
+               (not (equal (assq 'sh-mode lsp-language-id-configuration)
+                           '(sh-mode . "zsh"))))
+      (setq-local lsp-language-id-configuration
+                  (cons '(sh-mode . "zsh") lsp-language-id-configuration))))
+
+  (defun akisarou/refresh-lsp-configuration (server section)
+    "Send SECTION to initialized workspaces for SERVER."
+    (when lsp--session
+      (dolist (workspace (lsp--session-workspaces lsp--session))
+        (when (and (eq (lsp--workspace-server-id workspace) server)
+                   (eq (lsp--workspace-status workspace) 'initialized))
+          (with-lsp-workspace workspace
+            (lsp--set-configuration (lsp-configuration-section section))))))))
+
+(add-hook! 'dockerfile-ts-mode-local-vars-hook :append #'lsp!)
 
 (after! lsp-css
   (setq lsp-css-validate t lsp-css-lint-unknown-at-rules "ignore")
@@ -1251,38 +1287,41 @@ leaves the buffer open and its unformatted edits saved on disk."
     (:fileMatch ["launch.json"]
      :url "https://codeberg.org/mfussenegger/dapconfig-schema/raw/branch/master/dapconfig-schema.json")))
 
-(defun akisarou/ensure-json-schemas ()
-  "Download SchemaStore once through lsp-mode's dependency manager."
-  (if (lsp-package-path 'json-schema-store)
-      (akisarou/load-json-schema-catalog)
-    (lsp-package-ensure 'json-schema-store #'akisarou/load-json-schema-catalog
-                        (lambda (error) (lsp--warn "SchemaStore: %s" error)))))
-
 (after! lsp-json
+  (defvar akisarou/json-schema-catalog-requested nil
+    "Whether the SchemaStore catalog is loaded or being downloaded.")
+
+  (defun akisarou/json-schema-catalog-error-h (error)
+    (setq akisarou/json-schema-catalog-requested nil)
+    (lsp--warn "SchemaStore: %s" error))
+
   (defun akisarou/load-json-schema-catalog ()
     "Load the cached SchemaStore catalog and update active JSON workspaces."
-    (when-let ((file (lsp-package-path 'json-schema-store)))
-      (let ((catalog (condition-case error
-                         (with-temp-buffer
-                           (insert-file-contents file)
-                           (json-parse-buffer :object-type 'plist :array-type 'array))
-                       (json-error
-                        (delete-file file)
-                        (lsp--warn "Discarding invalid SchemaStore cache: %s" error)
-                        nil)))
-            workspaces)
-        (setq lsp-json-schemas
-              (vconcat (seq-filter (lambda (schema) (plist-get schema :fileMatch))
-                                   (plist-get catalog :schemas))
-                       akisarou/extra-json-schemas))
-        (dolist (buffer (buffer-list))
-          (with-current-buffer buffer
-            (dolist (workspace (lsp-workspaces))
-              (when (eq (lsp--workspace-server-id workspace) 'json-ls)
-                (cl-pushnew workspace workspaces)))))
-        (dolist (workspace workspaces)
-          (with-lsp-workspace workspace
-            (lsp--set-configuration (lsp-configuration-section "json")))))))
+    (if-let ((file (lsp-package-path 'json-schema-store)))
+        (condition-case error
+            (let ((catalog (with-temp-buffer
+                             (insert-file-contents file)
+                             (json-parse-buffer :object-type 'plist :array-type 'array))))
+              (setq lsp-json-schemas
+                    (vconcat (seq-filter (lambda (schema) (plist-get schema :fileMatch))
+                                         (plist-get catalog :schemas))
+                             akisarou/extra-json-schemas))
+              (akisarou/refresh-lsp-configuration 'json-ls "json"))
+          (json-error
+           (setq akisarou/json-schema-catalog-requested nil)
+           (delete-file file)
+           (lsp--warn "Discarding invalid SchemaStore cache: %s" error))
+          (file-error (akisarou/json-schema-catalog-error-h error)))
+      (akisarou/json-schema-catalog-error-h "Catalog file is missing")))
+
+  (defun akisarou/ensure-json-schemas ()
+    "Load or download SchemaStore when a JSON workspace needs it."
+    (unless akisarou/json-schema-catalog-requested
+      (setq akisarou/json-schema-catalog-requested t)
+      (if (lsp-package-path 'json-schema-store)
+          (akisarou/load-json-schema-catalog)
+        (lsp-package-ensure 'json-schema-store #'akisarou/load-json-schema-catalog
+                            #'akisarou/json-schema-catalog-error-h))))
 
   (lsp-dependency
    'json-schema-store
@@ -1290,7 +1329,7 @@ leaves the buffer open and its unformatted edits saved on disk."
                :store-path ,(expand-file-name "schema-store/catalog.json"
                                               lsp-server-install-dir)))
   (setq lsp-json-validate t lsp-json-schemas (vconcat akisarou/extra-json-schemas))
-  (akisarou/load-json-schema-catalog))
+  (add-hook 'lsp-json-ls-after-open-hook #'akisarou/ensure-json-schemas))
 
 (after! lsp-tailwindcss
   (setq lsp-tailwindcss-skip-config-check t
@@ -1304,14 +1343,37 @@ leaves the buffer open and its unformatted edits saved on disk."
   (lsp-register-custom-settings '(("editor.tabSize" tab-width))))
 
 (after! lsp-lua
-  (setq lsp-lua-diagnostics-globals ["vim"])
-  (let ((runtime (when (executable-find "nvim")
-                   (car (process-lines "nvim" "--headless" "-u" "NONE" "-n"
-                                       "-c" "lua io.write(vim.env.VIMRUNTIME)" "-c" "qa")))))
-    (setq lsp-lua-workspace-library
-          (vconcat (seq-filter #'file-directory-p
-                               (delq nil (list (when runtime (expand-file-name "lua" runtime))
-                                               (expand-file-name "~/.config/nvim/lua"))))))))
+  (setq lsp-lua-diagnostics-globals ["vim"]
+        lsp-lua-workspace-library
+        (let ((library (expand-file-name "~/.config/nvim/lua")))
+          (if (file-directory-p library) (vector library) [])))
+
+  (defun akisarou/nvim-runtime-ready-h (process _event)
+    (when (memq (process-status process) '(exit signal))
+      (let ((output (process-buffer process)))
+        (when (buffer-live-p output)
+          (unwind-protect
+              (when (zerop (process-exit-status process))
+                (with-current-buffer output
+                  (when-let* ((runtime (string-trim (buffer-string)))
+                              ((file-name-absolute-p runtime))
+                              (library (expand-file-name "lua" runtime))
+                              ((file-directory-p library)))
+                    (setq lsp-lua-workspace-library
+                          (vconcat (vector library) lsp-lua-workspace-library))
+                    (akisarou/refresh-lsp-configuration 'lua-language-server "Lua"))))
+            (kill-buffer output))))))
+
+  (add-hook 'lsp-lua-language-server-after-open-hook
+            (defun akisarou/find-nvim-runtime-h ()
+              (remove-hook 'lsp-lua-language-server-after-open-hook #'akisarou/find-nvim-runtime-h)
+              (when-let ((nvim (executable-find "nvim")))
+                (let ((default-directory doom-user-dir))
+                  (make-process :name "nvim-runtime" :buffer " *nvim-runtime*"
+                                :command (list nvim "--headless" "-u" "NONE" "-n"
+                                               "-c" "lua io.write(vim.env.VIMRUNTIME)" "-c" "qa")
+                                :connection-type 'pipe :noquery t
+                                :sentinel #'akisarou/nvim-runtime-ready-h))))))
 
 (after! lsp-yaml
   ;; The native server consumes SchemaStore's catalog directly.
@@ -1365,9 +1427,9 @@ leaves the buffer open and its unformatted edits saved on disk."
                   file-name mode)))
 
   (defun akisarou/lsp-activate-on-oxlint-languages (file-name mode)
-    (and (akisarou/oxlint-available-p)
-         (funcall (apply #'lsp-activate-on akisarou/oxlint-languages)
-                  file-name mode)))
+    (and (funcall (apply #'lsp-activate-on akisarou/oxlint-languages)
+                  file-name mode)
+         (akisarou/oxlint-available-p)))
 
   (add-to-list 'lsp-language-id-configuration '("\\.json5\\'" . "json5"))
 
