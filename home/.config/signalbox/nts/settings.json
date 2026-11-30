@@ -18,22 +18,12 @@
         {
           "harness": "codex",
           "effort": "high"
-        },
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5",
-          "effort": "high"
         }
       ]
     },
     "reviewer": {
       "pick": "first",
       "models": [
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5",
-          "effort": "high"
-        },
         {
           "harness": "codex",
           "effort": "high"
