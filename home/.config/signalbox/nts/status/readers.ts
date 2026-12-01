@@ -43,8 +43,10 @@ export function liveReaders(
           "benchmarks",
           // Version 2 added fields this projection does not read (references, ownBest);
           // version 3 adds each row's kind (launch, peak-rss: ratios of bytes) and cells' peakRss;
-          // version 4 adds executable-size rows (ratios of shipped file bytes) and their sizes.
-          [2, 3, 4],
+          // version 4 adds executable-size rows (ratios of shipped file bytes) and their sizes;
+          // version 5 adds own-best timing changes and requires them for a timed slowerThanBest
+          // (ownBest, which this projection does not read).
+          [2, 3, 4, 5],
           "benchmarks",
         ),
         Date.now(),
