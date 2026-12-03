@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { projectIssues } from "./tasks.ts";
-import type { ListedIssue } from "./tasks.ts";
+import type { ListedIssue } from "@signalbox/kit/project/github-tasks";
 
 const issue = (number: number, labels: string[], parent?: number): ListedIssue => ({
   number,

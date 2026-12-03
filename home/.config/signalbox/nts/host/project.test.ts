@@ -30,14 +30,27 @@ test("NTS application reads GitHub and plan, exposes real failures and no simula
     await mkdir(bin);
     await mkdir(join(root, "docs"), { recursive: true });
     await writeFile(join(root, "docs/plan.md"), "# NTS plan\nExisting work remains in NTS.");
+    // One page of open issues, as `gh api graphql --paginate --slurp` gathers them.
     const rows = [
       {
-        number: 807,
-        title: "Real issue shape",
-        body: "Read from gh",
-        url: "https://github.com/AkisArou/nts/issues/807",
-        labels: [{ name: "task" }],
-        assignees: [],
+        data: {
+          repository: {
+            issues: {
+              nodes: [
+                {
+                  number: 807,
+                  title: "Real issue shape",
+                  body: "Read from gh",
+                  url: "https://github.com/AkisArou/nts/issues/807",
+                  labels: { totalCount: 1, nodes: [{ name: "task" }] },
+                  assignees: { totalCount: 0, nodes: [] },
+                  parent: null,
+                  subIssuesSummary: { total: 0, completed: 0 },
+                },
+              ],
+            },
+          },
+        },
       },
     ];
     await writeFile(

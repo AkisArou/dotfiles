@@ -7,7 +7,8 @@ import { projectHost } from "@signalbox/kit/host/app";
 import { discoverTerminals } from "@signalbox/kit/host/discovery";
 import type { NtsConfig } from "../config.ts";
 import { ntsObservations } from "../status/host.ts";
-import { projectIssues, readIssues } from "./tasks.ts";
+import { gitHub as repository, openIssues } from "@signalbox/kit/project/github-tasks";
+import { projectIssues } from "./tasks.ts";
 import { ntsOrchestration } from "../orchestration/index.ts";
 import { gitHub } from "../orchestration/github.ts";
 
@@ -18,6 +19,7 @@ export function createNtsProject(
 ) {
   const planPath = join(settings.root, settings.plan);
   const plan = () => readFile(planPath, "utf8");
+  const issuesOn = repository(settings.repo);
   return projectHost({
     name: settings.name,
     title: settings.title,
@@ -29,7 +31,7 @@ export function createNtsProject(
     issues: {
       intervalMs: settings.issueIntervalMs,
       async read(signal) {
-        const listed = await readIssues(settings.repo, settings.issueLimit, signal);
+        const listed = await openIssues(issuesOn, signal);
         // The plan has its own failure reporting; issue visibility doesn't depend on it.
         const text = await plan().catch((error: NodeJS.ErrnoException) => {
           if (error.code === "ENOENT") return "";

@@ -1,51 +1,7 @@
-// NTS's GitHub conventions, ported from its v1 configuration. Reads use your gh login.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { z } from "zod";
+// NTS's GitHub conventions, ported from its v1 configuration: how its open issues
+// (every one, read by the kit's openIssues) become tasks, ordered by its plan.
 import type { Issue } from "@signalbox/kit/shared/protocol";
-
-const run = promisify(execFile);
-const listedIssue = z.object({
-  number: z.number().int().positive(),
-  title: z.string(),
-  body: z.string().default(""),
-  url: z.url(),
-  labels: z.array(z.object({ name: z.string() })),
-  assignees: z.array(z.object({ login: z.string() })),
-  parent: z.object({ number: z.number(), title: z.string() }).nullish(),
-  subIssuesSummary: z.object({ total: z.number(), completed: z.number() }).nullish(),
-});
-export type ListedIssue = z.infer<typeof listedIssue>;
-
-export async function readIssues(
-  repo: string,
-  limit: number,
-  signal: AbortSignal,
-): Promise<ListedIssue[]> {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("NTS_GITHUB_REPO must be owner/name");
-  const { stdout } = await run(
-    "gh",
-    [
-      "issue",
-      "list",
-      "--repo",
-      repo,
-      "--state",
-      "open",
-      "--limit",
-      String(limit + 1),
-      "--json",
-      "number,title,body,url,labels,assignees,parent,subIssuesSummary",
-    ],
-    { signal, timeout: 60_000, maxBuffer: 32 * 1024 * 1024 },
-  );
-  const listed = z.array(listedIssue).parse(JSON.parse(stdout));
-  if (listed.length > limit)
-    throw new Error(
-      `More than ${limit} open NTS issues; increase issueLimit in playground/config.ts`,
-    );
-  return listed;
-}
+import type { ListedIssue } from "@signalbox/kit/project/github-tasks";
 
 export function projectIssues(listed: readonly ListedIssue[], plan: string): Issue[] {
   const byNumber = new Map(listed.map((issue) => [issue.number, issue]));

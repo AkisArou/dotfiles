@@ -32,7 +32,6 @@ export interface NtsConfig {
   readonly repo: string;
   readonly poolRoot: string;
   readonly plan: string;
-  readonly issueLimit: number;
   readonly issueIntervalMs: number;
   readonly state: string;
   readonly apiPort: number;
@@ -50,7 +49,6 @@ export const ntsConfig: NtsConfig = {
   repo: process.env.NTS_GITHUB_REPO ?? "AkisArou/nts",
   poolRoot: path(process.env.NTS_POOL_ROOT ?? "~/.cache/nts-pool"),
   plan: "docs/plan.md",
-  issueLimit: 400,
   issueIntervalMs: 120_000,
   // One state directory per project root, under XDG_STATE_HOME.
   state: projectStateDirectory({
