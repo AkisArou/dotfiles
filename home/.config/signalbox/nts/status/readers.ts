@@ -2,12 +2,13 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
-import { benchmarkReport, conformanceCommits, conformanceReport } from "./records.ts";
+import { benchmarkReport, conformanceReport } from "./records.ts";
 import { benchmarkHistory } from "./bench-history.ts";
-import type { BenchmarksSummary, ConformanceSummary } from "./records.ts";
+import type { BenchmarksSummary, CheckRun, ConformanceSummary } from "./records.ts";
 import { machineReport, readLineStatus } from "./machine.ts";
-import { pinnedNode, poolStatus } from "./commands.ts";
-import type { NtsPage, Report, TableCell } from "./model.ts";
+import { fullCheckStatus, pinnedNode, poolStatus } from "./commands.ts";
+import type { FullCheckStatus } from "./full-check.ts";
+import type { Behind, NtsPage, Report, TableCell } from "./model.ts";
 import { checked } from "./status.ts";
 
 const execute = promisify(execFile);
@@ -34,23 +35,84 @@ export function liveReaders(
   }
   const json = async (args: readonly string[]) =>
     JSON.parse(await run(await pinnedNode(root), args, 60_000)) as unknown;
+  /** Main's commits after `commit`: all of them, and those to compiler/ or runtime/. */
+  async function behindMain(commit: string): Promise<Behind> {
+    if (!/^[a-f0-9]{7,64}$/i.test(commit)) throw new Error(`Invalid NTS record commit: ${commit}`);
+    const count = async (...paths: string[]) => {
+      const args = ["--no-optional-locks", "rev-list", "--count", `${commit}..main`];
+      const counted = Number(
+        (await run("git", paths.length ? [...args, "--", ...paths] : args)).trim(),
+      );
+      if (!Number.isSafeInteger(counted) || counted < 0)
+        throw new Error(`Invalid commit count for ${commit}`);
+      return counted;
+    };
+    return { commits: await count(), compiler: await count("compiler", "runtime") };
+  }
+  /**
+   * The full check's status, which says how current the records and runs these pages
+   * show are. Unreadable, the pages still show their numbers and say why they cannot
+   * say more.
+   */
+  async function fullCheck(): Promise<
+    { readonly status: FullCheckStatus } | { readonly problem: string }
+  > {
+    try {
+      return { status: await fullCheckStatus(root, signal) };
+    } catch (error) {
+      signal.throwIfAborted();
+      return { problem: `the full check's status could not be read: ${(error as Error).message}` };
+    }
+  }
+  /** A part's last run as the records' check: its verdict, and each step's from its summary. */
+  async function checkRun(record: FullCheckStatus["core"]["last_run"]): Promise<CheckRun | null> {
+    if (!record) return null;
+    let steps: Record<string, string> | undefined;
+    try {
+      steps = Object.fromEntries(
+        (await readFile(`${record.run}/summary.tsv`, "utf8"))
+          .split("\n")
+          .slice(1)
+          .filter(Boolean)
+          .map((line) => line.split("\t").slice(0, 2) as [string, string]),
+      );
+    } catch (error) {
+      // A run that kept no summary says only which steps failed.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    return {
+      commit: record.commit,
+      at: record.at,
+      verdict: record.verdict,
+      failed: record.failed,
+      ...(record.reason ? { reason: record.reason } : {}),
+      behind: await behindMain(record.commit),
+      ...(steps ? { steps } : {}),
+    };
+  }
   return {
     async Benchmarks() {
+      const summary = checked<BenchmarksSummary>(
+        await json(["tooling/records/summary.ts", "benchmarks"]),
+        "benchmarks",
+        // Version 2 added fields this projection does not read (references, ownBest);
+        // version 3 adds each row's kind (launch, peak-rss: ratios of bytes) and cells' peakRss;
+        // version 4 adds executable-size rows (ratios of shipped file bytes) and their sizes;
+        // version 5 adds own-best timing changes and requires them for a timed slowerThanBest
+        // (ownBest, which this projection does not read).
+        [2, 3, 4, 5],
+        "benchmarks",
+      );
+      const full = await fullCheck();
       return benchmarkReport(
-        checked<BenchmarksSummary>(
-          await json(["tooling/records/summary.ts", "benchmarks"]),
-          "benchmarks",
-          // Version 2 added fields this projection does not read (references, ownBest);
-          // version 3 adds each row's kind (launch, peak-rss: ratios of bytes) and cells' peakRss;
-          // version 4 adds executable-size rows (ratios of shipped file bytes) and their sizes;
-          // version 5 adds own-best timing changes and requires them for a timed slowerThanBest
-          // (ownBest, which this projection does not read).
-          [2, 3, 4, 5],
-          "benchmarks",
-        ),
+        summary,
         Date.now(),
         // Progress across the newest complete runs (each run file read once).
         await benchmarkHistory(root),
+        {
+          ...(summary.run ? { behind: await behindMain(summary.run.compiler.commit) } : {}),
+          ...("status" in full ? { night: full.status.benchmarks.last } : full),
+        },
       );
     },
     async Conformance() {
@@ -60,28 +122,20 @@ export function liveReaders(
         [1],
         "conformance",
       );
-      const behind = new Map<string, number>();
-      // Bound process concurrency; record files can reference many different commits.
-      for (const commit of conformanceCommits(summary)) {
-        if (!/^[a-f0-9]{7,64}$/i.test(commit))
-          throw new Error(`Invalid NTS record commit: ${commit}`);
-        const count = Number(
-          (
-            await run("git", [
-              "rev-list",
-              "--count",
-              `${commit}..main`,
-              "--",
-              "compiler",
-              "runtime",
-            ])
-          ).trim(),
-        );
-        if (!Number.isSafeInteger(count) || count < 0)
-          throw new Error(`Invalid compiler commit count for ${commit}`);
-        behind.set(commit, count);
-      }
-      return conformanceReport(summary, behind);
+      const full = await fullCheck();
+      return conformanceReport(
+        summary,
+        {
+          ...(summary.census ? { censusBehind: await behindMain(summary.census.commit) } : {}),
+          ...("status" in full
+            ? {
+                core: await checkRun(full.status.core.last_run),
+                wide: await checkRun(full.status.wide.last_run),
+              }
+            : full),
+        },
+        Date.now(),
+      );
     },
     async Machine() {
       const pool = await poolStatus(root, signal);

@@ -1,4 +1,5 @@
 // NTS full-check projections, ported from ~/.config/signalbox/nts/full-check.ts.
+import { moment } from "./model.ts";
 import type { Gauge, Report, Table, TableCell, TableRow } from "./model.ts";
 import { checked } from "./status.ts";
 
@@ -132,7 +133,8 @@ export const FULL_CHECK_TABLES = [
 const short = (commit: string | null | undefined) => commit?.slice(0, 12) ?? "?";
 const hours = (seconds: number) =>
   seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`;
-const since = (iso: string, now: number) => hours(Math.max(0, (now - Date.parse(iso)) / 1000));
+/** When something happened: the local date and time, and how long ago. */
+const when = (iso: string, now: number) => moment(Date.parse(iso), now);
 const VERDICT: Record<RunRecord["verdict"], TableCell> = {
   green: { text: "green", color: "green" },
   red: { text: "red", color: "red", bold: true },
@@ -155,7 +157,7 @@ const two = (
 function benchmarksCell(bench: BenchmarksRun, now: number): TableCell {
   const color = RECORDS_COLOR[benchmarksPhase(bench)];
   return {
-    text: `${short(bench.commit)}, ${since(bench.at, now)} ago: ${bench.result}`,
+    text: `${short(bench.commit)}, ${when(bench.at, now)}: ${bench.result}`,
     ...(color ? { color } : {}),
   };
 }
@@ -220,13 +222,17 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
       part: name,
       verdict: last ? VERDICT[last.verdict] : "none yet",
       commit: short(last?.commit),
-      when: last ? `${since(last.at, now)} ago` : "",
-      failed: last?.failed.length ? { text: last.failed.join(", "), color: "red" } : "",
+      when: last ? when(last.at, now) : "",
+      failed: last?.failed.length
+        ? { text: last.failed.join(", "), color: "red" }
+        : last?.reason
+          ? { text: last.reason, color: "yellow" }
+          : "",
       green:
         last?.verdict === "green"
           ? "this one"
           : status.last_green
-            ? `${short(status.last_green.commit)}, ${since(status.last_green.at, now)} ago`
+            ? `${short(status.last_green.commit)}, ${when(status.last_green.at, now)}`
             : "none",
       run: last?.run ?? "",
     };
@@ -239,7 +245,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
       { key: "verdict", label: "verdict" },
       { key: "commit", label: "commit" },
       { key: "when", label: "when", align: "right" },
-      { key: "failed", label: "failed" },
+      { key: "failed", label: "failed, or why held" },
       { key: "green", label: "last green" },
       { key: "run", label: "run" },
     ],
@@ -264,7 +270,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
       revert: culprit.revert
         ? short(culprit.revert)
         : { text: "none could be made", color: "yellow" },
-      found: `${since(culprit.found_at, now)} ago`,
+      found: when(culprit.found_at, now),
       reason: culprit.reason ?? "",
     })),
   };
@@ -286,7 +292,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
         accepted: listed?.accepted ?? "",
         last: last
           ? {
-              text: `${short(last.commit)}, ${since(last.at, now)} ago: ${last.result}`,
+              text: `${short(last.commit)}, ${when(last.at, now)}: ${last.result}`,
               ...(RECORDS_COLOR[recordsPhase(last)]
                 ? { color: RECORDS_COLOR[recordsPhase(last)] }
                 : {}),
@@ -298,7 +304,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
   const count: Table = {
     id: "full-check-count",
     title: status.count
-      ? `The count: ${status.count.verdict}, ${since(status.count.at, now)} ago`
+      ? `The count: ${status.count.verdict}, ${when(status.count.at, now)}`
       : "The count",
     columns: [{ key: "line", label: "line" }],
     rows:
@@ -315,7 +321,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
     ],
     rows: status.tasks.map((task) => ({
       line: task.line.replace(/^- /, ""),
-      when: `${since(task.at, now)} ago`,
+      when: when(task.at, now),
     })),
   };
   return {
@@ -380,9 +386,7 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
       label: part === "core" ? "the core's last run" : "the wide steps' last run",
       section,
       value: last?.verdict === "red" ? 1 : 0,
-      text: last
-        ? `${last.verdict} on ${short(last.commit)}, ${since(last.at, now)} ago`
-        : "none yet",
+      text: last ? `${last.verdict} on ${short(last.commit)}, ${when(last.at, now)}` : "none yet",
       state: last?.verdict === "red" ? red : last?.verdict === "held" ? "amber" : "ok",
       ...(last?.failed.length
         ? { why: `failed: ${last.failed.join(", ")}; log ${last.run}` }
@@ -403,7 +407,7 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
       label: `${part} records`,
       section,
       value: pending,
-      text: `${pending} pending${last ? `; last written ${since(last.at, now)} ago` : ""}`,
+      text: `${pending} pending${last ? `; last written ${when(last.at, now)}` : ""}`,
       state: phase === "failed" ? "red" : phase === "not landed" || late ? "amber" : "ok",
       ...(phase === "failed" || phase === "not landed"
         ? { why: last?.result }

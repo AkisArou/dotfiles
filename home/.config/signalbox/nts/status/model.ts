@@ -16,6 +16,26 @@ export type TableCell =
       readonly series?: readonly (number | null)[];
     };
 export type TableRow = Readonly<Record<string, TableCell>>;
+/** Main's commits after a commit: all of them, and those that change compiler/ or runtime/. */
+export type Behind = { readonly commits: number; readonly compiler: number };
+/**
+ * What a table's results are of: the run behind them, at which commit and when, so a
+ * page says how old what it shows is. A live table (the queue, the machine) has none:
+ * it is as old as the reading.
+ */
+export type Source = {
+  /** What measured them, in words: "the newest complete benchmark run". */
+  readonly what: string;
+  readonly commit?: string | null;
+  readonly behind?: Behind;
+  /** When it was measured (ms). */
+  readonly at?: number | null;
+  /** Past this age (ms) the results are late (yellow); past `stale`, very late (red). */
+  readonly late?: number;
+  readonly stale?: number;
+  /** What a reader of the results should also know: a newer run that is not shown, and why. */
+  readonly note?: string;
+};
 export type Table = {
   readonly id: string;
   readonly title: string;
@@ -27,7 +47,8 @@ export type Table = {
   readonly rows: readonly TableRow[];
   readonly key?: string;
   readonly facts?: readonly (readonly [string, string])[];
-  readonly at?: number;
+  /** Where the table's results come from; absent on a live table. */
+  readonly from?: Source;
   /** A row's own table, by the row's key: what its details show (a case's runs). */
   readonly details?: Readonly<Record<string, Table>>;
 };
@@ -69,6 +90,58 @@ export const ntsSources = {
   Machine: source<Reading>("nts.machine"),
   Landing: source<Reading>("nts.landing"),
 } as const;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** A span as the pages say it: minutes, hours, then days. */
+export function ago(ms: number): string {
+  const span = Math.max(0, ms);
+  if (span < HOUR) return `${Math.round(span / 60_000)} min`;
+  if (span < 2 * DAY) return `${(span / HOUR).toFixed(span < 10 * HOUR ? 1 : 0)} h`;
+  return `${(span / DAY).toFixed(1)} days`;
+}
+/** A moment as the pages write it: the local date and time, and how long ago. */
+export function moment(at: number, now: number): string {
+  const date = new Date(at);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())} (${ago(now - at)} ago)`;
+}
+/** How far behind main a commit is, in words. */
+export function behindText(behind: Behind): string {
+  if (!behind.commits) return "main's tip";
+  return `${behind.commits} commit${behind.commits === 1 ? "" : "s"} behind main, ${behind.compiler} of them to the compiler`;
+}
+/** A source in one line, coloured by its age against its own expectation. */
+export function sourceLine(
+  source: Source,
+  now: number,
+): { readonly text: string; readonly color?: Color } {
+  const commit = source.commit
+    ? `${source.commit.slice(0, 12)}${source.behind ? ` (${behindText(source.behind)})` : ""}`
+    : "";
+  const age = source.at ? now - source.at : undefined;
+  const color =
+    age === undefined
+      ? undefined
+      : source.stale !== undefined && age > source.stale
+        ? ("red" as const)
+        : source.late !== undefined && age > source.late
+          ? ("yellow" as const)
+          : undefined;
+  const where = [commit, source.at ? moment(source.at, now) : ""].filter(Boolean).join(" · ");
+  return { text: where ? `${source.what}: ${where}` : source.what, ...(color ? { color } : {}) };
+}
+/** The different sources a report's tables show, in their order. */
+export function sourcesOf(report: Report): Source[] {
+  const seen = new Set<string>();
+  return report.tables.flatMap((table) => {
+    const source = table.from;
+    if (!source) return [];
+    const key = `${source.what}\0${source.commit ?? ""}\0${source.at ?? ""}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [source];
+  });
+}
 export function cellText(cell: TableCell | undefined): string {
   return cell === undefined ? "" : typeof cell === "object" ? cell.text : String(cell);
 }

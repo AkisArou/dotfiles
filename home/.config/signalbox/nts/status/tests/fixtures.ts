@@ -279,14 +279,44 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
     now,
   );
   return {
-    Benchmarks: benchmarkReport(benchmarks, now),
+    Benchmarks: benchmarkReport(benchmarks, now, [], {
+      behind: { commits: 6, compiler: 2 },
+      night: {
+        at: iso(1),
+        result: "nts-bench exited 1: nts-bench committed no run record",
+        measured: false,
+      },
+    }),
     Conformance: conformanceReport(
       conformance,
-      new Map([
-        [commit, 22],
-        [previous, 140],
-        [censusCommit, 12],
-      ]),
+      {
+        censusBehind: { commits: 40, compiler: 12 },
+        core: {
+          commit: previous,
+          at: iso(3),
+          verdict: "red",
+          failed: ["typescript-jvm"],
+          behind: { commits: 6, compiler: 2 },
+          steps: {
+            "test262-cases": "PASS",
+            "test262-builtins-cases": "PASS",
+            "test262-rest-cases": "PASS",
+            "test262-llvm": "PASS",
+            "typescript-c": "PASS",
+            "typescript-llvm": "PASS",
+            "typescript-jvm": "FAIL",
+            benches: "PASS",
+          },
+        },
+        wide: {
+          commit: previous,
+          at: iso(2),
+          verdict: "red",
+          failed: ["integrity"],
+          steps: { integrity: "FAIL", dex: "PASS", "bench-agree": "PASS" },
+        },
+      },
+      now,
     ),
     "Full check": full,
     Machine: machine,

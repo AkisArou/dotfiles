@@ -29,10 +29,24 @@ test("NTS benchmark and census projections preserve comparators, coverage, ratio
       .find((table) => table.id === "conformance")!
       .rows.some((row) => cellText(row.record) === "C test262 frontend negatives"),
   );
-  assert.ok(
-    conformance.tables
-      .flatMap((table) => table.rows)
-      .some((row) => cellText(row.written).includes("140 compiler commits")),
+  // Each record says the full check's run that last checked it, and what came of it.
+  const records = conformance.tables.find((table) => table.id === "conformance")!;
+  const checked = (record: string) =>
+    cellText(records.rows.find((row) => cellText(row.record) === record)?.checked);
+  assert.match(
+    checked("C test262 runtime"),
+    /^pass at bbbbbbbbbbbb · \d\d-\d\d \d\d:\d\d \(3\.0 h ago\)$/,
+  );
+  assert.match(checked("JVM TypeScript"), /^FAIL at bbbbbbbbbbbb/);
+  assert.match(
+    checked("JVM test262 runtime"),
+    /^not checked by the last run: red \(typescript-jvm\) at b{12} · /,
+  );
+  assert.match(checked("JVM dex"), /^pass at /);
+  assert.equal(
+    conformance.gauges.find((gauge) => gauge.id === "records.checked")?.state,
+    "red",
+    "a record's failed step reds the records' gauge",
   );
   for (const report of Object.values(reports))
     assert.equal(
@@ -59,14 +73,12 @@ test("NTS health retains project thresholds, unknown ages, and unsupported forma
         jvm: {},
       },
     },
-    new Map(),
+    { problem: "the full check's status could not be read: no such file" },
   );
-  assert.equal(report.gauges[0]?.text, "unknown");
-  assert.ok(
-    report.tables
-      .flatMap((table) => table.rows)
-      .some((row) => cellText(row.written) === "age unknown"),
-  );
+  assert.deepEqual(report.gauges, []);
+  const records = report.tables.find((table) => table.id === "conformance")!;
+  assert.equal(cellText(records.rows[0]?.checked), "not run yet");
+  assert.match(records.from?.note ?? "", /could not be read: no such file/);
   assert.throws(() => readFullCheck({ version: 3, kind: "full-check" }), /unsupported/);
   assert.throws(
     () => readFullCheck({ version: 1, kind: "full-check", core: {} }),
@@ -141,4 +153,33 @@ test("a landing change names its issue, so a page can open it", async () => {
     issue: 824,
   });
   assert.equal(changeCell({ issue: null, branch: null, sha: "1f1c6d675717aaaa" }), "1f1c6d675717");
+});
+
+test("each page says where its results come from: the commit, how far behind main, when, and what was not shown", async () => {
+  const { sourceLine, sourcesOf, moment } = await import("./model.ts");
+  const now = Date.parse("2026-12-04T10:00:00Z");
+  const reports = sampleReports(now);
+  const [newest] = sourcesOf(reports.Benchmarks);
+  assert.equal(
+    sourcesOf(reports.Benchmarks).length,
+    1,
+    "every benchmark table is of the newest run",
+  );
+  assert.equal(
+    sourceLine(newest!, now).text,
+    `the newest complete benchmark run: ${"a".repeat(12)} (6 commits behind main, 2 of them to the compiler) · ${moment(now - 2 * 3_600_000, now)}`,
+  );
+  assert.match(newest!.note ?? "", /kept no run: nts-bench exited 1/);
+  const [census, records] = sourcesOf(reports.Conformance);
+  assert.match(census!.what, /census of the full check's last green wide run/);
+  assert.match(
+    census!.note ?? "",
+    /newest wide run, at b{12} .* was red \(integrity\), so its census is not shown/,
+  );
+  assert.match(records!.what, /last core run/);
+  assert.equal(sourceLine(records!, now).color, undefined, "three hours is not late for the core");
+  assert.equal(sourceLine({ ...records!, at: now - 30 * 3_600_000 }, now).color, "red");
+  assert.equal(sourceLine({ ...records!, at: now - 8 * 3_600_000 }, now).color, "yellow");
+  assert.deepEqual(sourcesOf(reports.Machine), [], "the machine is live");
+  assert.deepEqual(sourcesOf(reports.Landing), [], "the queue is live");
 });

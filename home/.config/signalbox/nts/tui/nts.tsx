@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/react */
 import { TextAttributes } from "@opentui/core";
-import { cellText, isNtsPage, tableRows } from "../status/model.ts";
-import type { Color, NtsPage, Table } from "../status/model.ts";
+import { cellText, isNtsPage, sourceLine, sourcesOf, tableRows } from "../status/model.ts";
+import type { Color, NtsPage, Source, Table } from "../status/model.ts";
 import type { Project } from "../shared/use-project.ts";
 import { Heading, Line, Section } from "@signalbox/kit/tui/components";
 import { useSelection } from "@signalbox/kit/tui/selection";
@@ -21,6 +21,17 @@ const color = (name: Color | undefined) =>
             : name === "cyan"
               ? c.accent
               : c.text;
+
+/** Where results come from, at which commit and when, coloured once late; and what else to know. */
+function From({ source, lead }: { source: Source; lead: string }) {
+  const line = sourceLine(source, Date.now());
+  return (
+    <>
+      <Line color={line.color ? color(line.color) : c.muted}>{`${lead} ${line.text}`}</Line>
+      {source.note && <Line color={c.warning}>{source.note}</Line>}
+    </>
+  );
+}
 
 function columnWidths(table: Table, width: number) {
   const natural = table.columns.map((column) =>
@@ -65,6 +76,7 @@ function DataTable({
   return (
     <box flexDirection="column" marginBottom={1} flexShrink={0}>
       <Heading>{table.title}</Heading>
+      {table.from && <From source={table.from} lead="From" />}
       {table.facts?.map(([label, value]) => (
         <Line key={label} color={c.muted}>{`${label}: ${value}`}</Line>
       ))}
@@ -149,6 +161,15 @@ export function NtsContent({
       <Line color={c.warning}>
         {`Read-only NTS observations${project.nts.root ? ` · ${project.nts.root}` : ""}`}
       </Line>
+      {page !== "Health" &&
+        report &&
+        sourcesOf(report).map((source) => (
+          <From
+            key={`${source.what}/${source.commit ?? ""}/${source.at ?? ""}`}
+            source={source}
+            lead="Results from"
+          />
+        ))}
       {reading?.status === "error" && (
         <Line
           color={c.danger}

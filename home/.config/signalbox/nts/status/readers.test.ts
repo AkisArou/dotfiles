@@ -19,18 +19,49 @@ test("live NTS readers execute status commands, reject changed formats and suppo
       join(root, "tooling/records/summary.ts"),
       `import {readFileSync,appendFileSync} from 'node:fs'; const kind=process.argv[2]; appendFileSync('commands.jsonl',JSON.stringify(process.argv.slice(2))+'\\n'); console.log(readFileSync(kind+'.json','utf8'));`,
     );
+    // The full check's status, which says how current the records are: no runs yet.
+    const part = { last_run: null, last_green: null, records: { listed: null, last: null } };
+    await mkdir(join(root, "tooling/full-check"), { recursive: true });
+    await writeFile(
+      join(root, "tooling/full-check/service.ts"),
+      `console.log(${JSON.stringify(
+        JSON.stringify({
+          version: 2,
+          kind: "full-check",
+          controller: { running: true },
+          now: null,
+          main: null,
+          verified: { commit: null, pushed: null },
+          behind: null,
+          core: part,
+          wide: { ...part, slot: null },
+          culprits: [],
+          benchmarks: { last: null, slower: [], due: null },
+          count: null,
+          tasks: [],
+        }),
+      )})`,
+    );
     const abort = new AbortController(),
       readers = liveReaders(root, abort.signal);
     assert.ok((await readers.Benchmarks()).tables.some((table) => table.id === "bench-run"));
-    assert.ok(
-      (await readers.Conformance()).tables.some((table) => table.id === "conformance-suite"),
+    const records = (await readers.Conformance()).tables.find(
+      (table) => table.id === "conformance",
+    );
+    assert.equal(records?.from?.note, "the core has not run yet");
+    // Unreadable, the full check's status is said beside the records, which still show.
+    await rm(join(root, "tooling/full-check/service.ts"));
+    assert.match(
+      (await readers.Conformance()).tables.find((table) => table.id === "conformance")?.from
+        ?.note ?? "",
+      /the full check's status could not be read/,
     );
     assert.deepEqual(
       (await readFile(join(root, "commands.jsonl"), "utf8"))
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line)),
-      [["benchmarks"], ["conformance"]],
+      [["benchmarks"], ["conformance"], ["conformance"]],
     );
     await writeFile(join(root, "benchmarks.json"), JSON.stringify({ ...fixture, version: 999 }));
     await assert.rejects(readers.Benchmarks(), /unsupported/);

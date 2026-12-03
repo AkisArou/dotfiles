@@ -5,9 +5,9 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { proportional } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { ntsPages, gaugeState, cellText } from "../../status/model.ts";
+import { ntsPages, gaugeState, cellText, sourceLine, sourcesOf } from "../../status/model.ts";
 import { gaugeTone } from "@signalbox/kit/shared/protocol";
-import type { NtsPage, Reading, TableCell } from "../../status/model.ts";
+import type { NtsPage, Reading, Source, TableCell } from "../../status/model.ts";
 import { reportOf } from "../../status/use-nts.ts";
 import { seriesRange } from "../../status/trend.ts";
 import type { Project } from "../../shared/use-project.ts";
@@ -117,12 +117,58 @@ function ReadAt({ report }: { report: Reading | undefined }) {
   );
 }
 
+/** Where results come from, at which commit and when, coloured once late; and what else to know. */
+function From({ source, lead }: { source: Source; lead: string }) {
+  const line = sourceLine(source, Date.now());
+  // A line each: the source, then what else to know.
+  return (
+    <>
+      <div>
+        <Text type="supporting" className={line.color ? `nts-${line.color}` : undefined}>
+          {lead} {line.text}
+        </Text>
+      </div>
+      {source.note && (
+        <div>
+          <Text type="supporting" className="nts-yellow">
+            {source.note}
+          </Text>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The page's results by where they come from; a page with none is live, as old as its reading. */
+function ResultsFrom({ report }: { report: Reading | undefined }) {
+  if (!report) return null;
+  const sources = sourcesOf(report);
+  if (!sources.length)
+    return (
+      <Text type="supporting" color="secondary">
+        Live: as of the reading
+      </Text>
+    );
+  return (
+    <>
+      {sources.map((source) => (
+        <From
+          key={`${source.what}/${source.commit ?? ""}/${source.at ?? ""}`}
+          source={source}
+          lead="Results from"
+        />
+      ))}
+    </>
+  );
+}
+
 export function NtsView({ project, page }: { project: Project; page: NtsPage }) {
   const reading = project.nts.readings[page],
     report = reportOf(reading);
   return (
     <>
       <ReadAt report={report} />
+      <ResultsFrom report={report} />
       {reading.status === "error" && (
         <Text type="supporting" className="nts-red">
           {reading.error.message}
@@ -155,6 +201,11 @@ export function NtsView({ project, page }: { project: Project; page: NtsPage }) 
               title={table.title}
               count={facts ? undefined : table.rows.length}
             >
+              {table.from && (
+                <div className="panel-body">
+                  <From source={table.from} lead="From" />
+                </div>
+              )}
               {facts && (
                 <div className="panel-body">
                   <MetadataList columns="multi">
