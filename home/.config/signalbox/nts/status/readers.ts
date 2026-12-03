@@ -85,14 +85,13 @@ export function liveReaders(
     },
     async Machine() {
       const pool = await poolStatus(root, signal);
-      // Version 1 has named two shapes: the memory ledger, then (nts #1147) the machine line;
-      // version 2 (nts #1324) names the line alone. It is read by its shape, so the ledger
-      // fails by name rather than reading as empty. Version 1 goes once #1324 is on main.
+      // Version 2 is the machine line (nts #1324). Its fields are read by shape too, so a
+      // change that keeps the version fails by name rather than reading as empty.
       const line = readLineStatus(
         checked<unknown>(
           await json(["tooling/gate/admit.ts", "--status", "--json"]),
           "memory",
-          [1, 2],
+          [2],
           "memory",
         ),
       );

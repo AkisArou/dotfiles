@@ -206,7 +206,7 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
       oomKills: 0,
       units: `Id=nts-full-check.service\nActiveState=inactive\nSubState=dead\nMemoryCurrent=0\nCPUUsageNSec=0\nStateChangeTimestamp=@${Math.floor((now - 3600000) / 1000)}\n\nId=nts-landing-check.service\nActiveState=active\nSubState=running\nMemoryCurrent=104857600\nCPUUsageNSec=1000000000\nStateChangeTimestamp=@${Math.floor((now - 3600000) / 1000)}`,
       line: readLineStatus({
-        version: 1,
+        version: 2,
         kind: "memory",
         at: iso(0),
         line_dir: "sample/admission",
