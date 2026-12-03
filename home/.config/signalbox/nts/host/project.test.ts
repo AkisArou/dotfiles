@@ -75,6 +75,10 @@ test("NTS application reads GitHub and plan, exposes real failures and no simula
       apiPort: port,
       discoverTerminals: false,
       issueIntervalMs: 60_000,
+      // A launched agent outlives its host by design (a restart keeps the workers), so
+      // the live project's coordinator would start a real session that stopping this
+      // host never ends.
+      orchestration: { ...ntsConfig.orchestration, coordinator: false },
     };
     host = await startHost(createNtsProject(settings, { origins: () => [] }), {
       stateDirectory: settings.state,
