@@ -2,7 +2,7 @@
 import { benchmarkReport, conformanceReport } from "../records.ts";
 import type { BenchmarksSummary, ConformanceSummary } from "../records.ts";
 import { fullCheckReport } from "../full-check.ts";
-import { machineReport } from "../machine.ts";
+import { machineReport, readLineStatus } from "../machine.ts";
 import { landingReport } from "../landing.ts";
 import type { NtsPage, Report } from "../model.ts";
 
@@ -205,39 +205,39 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
       measurementLock: { text: "free", color: "green" },
       oomKills: 0,
       units: `Id=nts-full-check.service\nActiveState=inactive\nSubState=dead\nMemoryCurrent=0\nCPUUsageNSec=0\nStateChangeTimestamp=@${Math.floor((now - 3600000) / 1000)}\n\nId=nts-landing-check.service\nActiveState=active\nSubState=running\nMemoryCurrent=104857600\nCPUUsageNSec=1000000000\nStateChangeTimestamp=@${Math.floor((now - 3600000) / 1000)}`,
-      ledger: {
-        ledger: "sample/memory.json",
-        machine: { total_bytes: 32 * gib, available_bytes: 18 * gib, floor_bytes: 12 * gib },
-        pending_bytes: 2 * gib,
-        room_bytes: 4 * gib,
-        admitted: [
-          {
-            id: "sample/compiler",
-            what: "sample compiler build",
-            priority: "build",
-            bytes: 4 * gib,
-            used_bytes: 2 * gib,
-            owner_pid: 123,
-            since: iso(0.1),
-            live: true,
-            unmeasured: ["sample-step"],
-          },
-        ],
-        waiting: [
+      line: readLineStatus({
+        version: 1,
+        kind: "memory",
+        at: iso(0),
+        line_dir: "sample/admission",
+        machine: { total_bytes: 32 * gib, available_bytes: 18 * gib },
+        line: [
           {
             id: "sample/landing",
             what: "sample landing check",
-            priority: "landing",
-            bytes: 6 * gib,
-            grows: null,
-            owner_pid: 456,
-            waiter_pid: 457,
-            since: iso(0.05),
+            rank: "landing",
+            pid: 457,
             waited_s: 180,
-            live: true,
           },
         ],
-      },
+        started: [
+          {
+            id: "sample/compiler",
+            what: "sample compiler build",
+            rank: "agent",
+            key: "sample-build",
+            owner_pid: 123,
+            since: iso(0.1),
+            charge_bytes: 2 * gib,
+            peak_bytes: null,
+            sampled_peak_bytes: 3 * gib,
+            to_come_bytes: 1 * gib,
+          },
+        ],
+        oom_retries: [],
+        rust_test_forecast_misses: 0,
+        holders: { unavailable: "sample" },
+      }),
     },
     now,
   );

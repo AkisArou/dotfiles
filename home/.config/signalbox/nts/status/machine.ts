@@ -1,8 +1,7 @@
 // NTS machine projections, ported from ~/.config/signalbox/nts/machine.ts.
+import { z } from "zod";
 import type { Gauge, Report, Table, TableCell, TableRow } from "./model.ts";
 
-const HEAVY_GIB = 14;
-const STOP_GIB = 12;
 const GIB = 1024 ** 3;
 const gib = (bytes: number) => `${(bytes / GIB).toFixed(1)} GiB`;
 const gb = (bytes: number | null) => (bytes === null ? "" : `${Math.round(bytes / 1e9)} GB`);
@@ -43,129 +42,110 @@ export interface PoolStatus {
   }[];
 }
 
-/** What `admit.ts --status --json` prints (version 1, kind "memory"): the ledger's reservations and its queue. */
-export interface LedgerStatus {
-  readonly ledger: string;
-  readonly machine: {
-    readonly total_bytes: number;
-    readonly available_bytes: number;
-    readonly floor_bytes: number;
-  };
-  /** What admitted jobs may still take, and what the queue has to work with. */
-  readonly pending_bytes: number;
-  readonly room_bytes: number;
-  /**
-   * `unmeasured`: the steps or jobs it sized with no measurement of their own;
-   * `over`: those that held more than they reserved. Both are absent from an
-   * nts older than #590.
-   */
-  readonly admitted: readonly {
-    readonly id: string;
-    readonly what: string;
-    readonly priority: string;
-    readonly bytes: number;
-    readonly used_bytes: number;
-    readonly owner_pid: number;
-    readonly since: string;
-    readonly live: boolean;
-    readonly unmeasured?: readonly string[];
-    readonly over?: readonly string[];
-  }[];
-  /** In queue order. A request to grow an admitted reservation names it in `grows`; its `bytes` are what it grows by. */
-  readonly waiting: readonly {
-    readonly id: string;
-    readonly what: string;
-    readonly priority: string;
-    readonly bytes: number;
-    readonly grows: string | null;
-    readonly owner_pid: number;
-    readonly waiter_pid: number;
-    readonly since: string;
-    readonly waited_s: number;
-    readonly live: boolean;
-  }[];
+const nullable = z.number().nullable();
+/**
+ * What `admit.ts --status --json` prints (version 1, kind "memory"), the machine line
+ * since nts #1147: who waits in the line, in its order; the jobs it started, each with
+ * what it holds now, its key's measured peak and the growth still to come it is counted
+ * for; and the last day's retries after the machine's OOM killer took a command.
+ */
+export const lineStatus = z.object({
+  version: z.literal(1),
+  kind: z.literal("memory"),
+  machine: z.object({ total_bytes: z.number(), available_bytes: z.number() }),
+  line: z.array(
+    z.object({ id: z.string(), what: z.string(), rank: z.string(), waited_s: z.number() }),
+  ),
+  started: z.array(
+    z.object({
+      id: z.string(),
+      what: z.string(),
+      rank: z.string(),
+      since: z.string(),
+      charge_bytes: nullable,
+      peak_bytes: nullable,
+      sampled_peak_bytes: nullable,
+      to_come_bytes: z.number(),
+    }),
+  ),
+  oom_retries: z.array(z.unknown()),
+});
+export type LineStatus = z.infer<typeof lineStatus>;
+/** The status as the machine line, or an error naming what does not read as one. */
+export function readLineStatus(value: unknown): LineStatus {
+  const read = lineStatus.safeParse(value);
+  if (!read.success)
+    throw new Error(
+      `NTS memory status does not read as the machine line: ${z.prettifyError(read.error)}`,
+    );
+  return read.data;
 }
 
-/** The ledger's limits (MainClaude, 11-09): a landing kept waiting past two minutes is red, anything past fifteen amber. */
+/** The waits' limits (MainClaude, 11-09): a landing kept waiting past two minutes is red, anything past fifteen amber. */
 const LANDING_WAIT_S = 120;
 const ANY_WAIT_S = 900;
+const late = (waiter: LineStatus["line"][number]) =>
+  (waiter.rank === "landing" && waiter.waited_s > LANDING_WAIT_S) || waiter.waited_s > ANY_WAIT_S;
+const total = (bytes: readonly number[]) => bytes.reduce((sum, each) => sum + each, 0);
 
-/** How a reservation was sized: the keys it held past their size (its history takes the peak for next time), and those it had no measurement for. */
-function sizing(entry: LedgerStatus["admitted"][number]): TableCell {
-  const over = entry.over ?? [];
-  const unmeasured = entry.unmeasured ?? [];
-  const said = [
-    ...(over.length ? [`held more than reserved: ${over.join(" ")}`] : []),
-    ...(unmeasured.length ? [`unmeasured: ${unmeasured.join(" ")}`] : []),
-  ].join("; ");
-  return over.length
-    ? { text: said, color: "red" }
-    : unmeasured.length
-      ? { text: said, color: "yellow" }
-      : "";
-}
-
-/** The memory ledger as a table: what is admitted, then what waits, in its order. */
-export function ledgerTable(status: LedgerStatus, nowMs: number): Table {
+/** The machine line as a table: the jobs it started, then who waits, in its order. */
+export function lineTable(status: LineStatus, nowMs: number): Table {
+  const retries = status.oom_retries.length;
   return {
-    id: "memory-ledger",
-    title: `Memory: ${gib(status.room_bytes)} for the queue, ${gib(status.pending_bytes)} still to be taken by what is admitted`,
+    id: "memory-line",
+    title: `Memory: ${status.started.length} started, ${gib(total(status.started.map((job) => job.to_come_bytes)))} still to come; ${status.line.length || "none"} waiting${retries ? `; ${retries} OOM ${retries === 1 ? "retry" : "retries"} in the last day` : ""}`,
     key: "id",
     columns: [
       { key: "state", label: "" },
-      { key: "priority", label: "priority" },
-      { key: "bytes", label: "reserved", align: "right" },
-      { key: "used", label: "uses", align: "right" },
+      { key: "rank", label: "rank" },
+      { key: "holds", label: "holds", align: "right" },
+      { key: "peak", label: "measured peak", align: "right" },
+      { key: "most", label: "most so far", align: "right" },
+      { key: "toCome", label: "to come", align: "right" },
       { key: "since", label: "for", align: "right" },
       { key: "what", label: "what" },
-      { key: "sizing", label: "sizing" },
     ],
     rows: [
-      ...status.admitted.map((entry) => ({
-        id: entry.id,
-        state: entry.live
-          ? { text: "admitted", color: "green" as const }
-          : { text: "its owner has exited", color: "gray" as const },
-        priority: entry.priority,
-        bytes: gib(entry.bytes),
-        used: gib(entry.used_bytes),
-        since: ago((nowMs - Date.parse(entry.since)) / 1000),
-        what: entry.what,
-        sizing: sizing(entry),
+      ...status.started.map((job) => ({
+        id: job.id,
+        state: { text: "started", color: "green" as const },
+        rank: job.rank,
+        holds: job.charge_bytes === null ? "" : gib(job.charge_bytes),
+        peak:
+          job.peak_bytes === null
+            ? { text: "unmeasured", color: "yellow" as const }
+            : gib(job.peak_bytes),
+        most: job.sampled_peak_bytes === null ? "" : gib(job.sampled_peak_bytes),
+        toCome: gib(job.to_come_bytes),
+        since: ago((nowMs - Date.parse(job.since)) / 1000),
+        what: job.what,
       })),
-      ...status.waiting.map((entry, place) => {
-        const late =
-          (entry.priority === "landing" && entry.waited_s > LANDING_WAIT_S) ||
-          entry.waited_s > ANY_WAIT_S;
-        return {
-          id: entry.id,
-          state: entry.live
-            ? {
-                text: `waiting, ${place + 1} of ${status.waiting.length}`,
-                color: late ? ("red" as const) : ("yellow" as const),
-              }
-            : { text: "gone", color: "gray" as const },
-          priority: entry.priority,
-          bytes: entry.grows === null ? gib(entry.bytes) : `grows by ${gib(entry.bytes)}`,
-          used: "",
-          since: ago(entry.waited_s),
-          what: entry.what,
-          sizing: "",
-        };
-      }),
+      ...status.line.map((waiter, place) => ({
+        id: waiter.id,
+        state: {
+          text: `waiting, ${place + 1} of ${status.line.length}`,
+          color: late(waiter) ? ("red" as const) : ("yellow" as const),
+        },
+        rank: waiter.rank,
+        holds: "",
+        peak: "",
+        most: "",
+        toCome: "",
+        since: ago(waiter.waited_s),
+        what: waiter.what,
+      })),
     ],
   };
 }
 
 export function machineGauges(
-  ledger: LedgerStatus,
+  line: LineStatus,
   pool: PoolStatus,
   oomKills: number | undefined,
 ): Gauge[] {
-  const waiting = ledger.waiting.filter((entry) => entry.live);
-  const longest = (entries: typeof waiting) =>
-    entries.reduce((most, entry) => Math.max(most, entry.waited_s), 0);
-  const landing = waiting.filter((entry) => entry.priority === "landing");
+  const longest = (waiters: LineStatus["line"]) =>
+    waiters.reduce((most, waiter) => Math.max(most, waiter.waited_s), 0);
+  const landing = line.line.filter((waiter) => waiter.rank === "landing");
   const minutes = (seconds: number) => Math.round((seconds / 60) * 10) / 10;
   const freeGb = Math.round(pool.room.free_bytes / 1e9);
   const floorGb = Math.round(pool.room.floor_bytes / 1e9);
@@ -174,10 +154,9 @@ export function machineGauges(
       id: "memory",
       label: "memory available",
       section: "machine",
-      value: Math.round((ledger.machine.available_bytes / GIB) * 10) / 10,
+      value: Math.round((line.machine.available_bytes / GIB) * 10) / 10,
       unit: "GiB",
-      limits: { amber: HEAVY_GIB, red: STOP_GIB, worse: "lower" },
-      why: `below ${HEAVY_GIB} GiB no heavy phase starts, below ${STOP_GIB} no new case (AGENTS.md, The machine)`,
+      why: "the machine line starts a job when the room it leaves is enough (AGENTS.md, The machine): the waits say whether memory holds anything back",
     },
     {
       id: "memory.landing-wait",
@@ -189,9 +168,7 @@ export function machineGauges(
       limits: { red: LANDING_WAIT_S / 60 },
       ...(landing.length
         ? {
-            why: landing
-              .map((entry) => `${entry.what}: ${gib(entry.bytes)}, ${ago(entry.waited_s)}`)
-              .join("; "),
+            why: landing.map((waiter) => `${waiter.what}: ${ago(waiter.waited_s)}`).join("; "),
           }
         : {}),
     },
@@ -199,12 +176,12 @@ export function machineGauges(
       id: "memory.wait",
       label: "longest wait for memory",
       section: "machine",
-      value: minutes(longest(waiting)),
+      value: minutes(longest(line.line)),
       unit: "minutes",
-      ...(waiting.length ? {} : { text: "none waits" }),
+      ...(line.line.length ? {} : { text: "none waits" }),
       limits: { amber: ANY_WAIT_S / 60 },
-      ...(waiting.length
-        ? { why: `${waiting.length} waiting; first ${waiting[0]?.what ?? ""}` }
+      ...(line.line.length
+        ? { why: `${line.line.length} waiting; first ${line.line[0]?.what ?? ""}` }
         : {}),
     },
     {
@@ -313,15 +290,14 @@ export function unitRows(shown: string, nowMs: number): TableRow[] {
 
 export interface MachineSnapshot {
   readonly pool: PoolStatus;
-  readonly ledger: LedgerStatus;
+  readonly line: LineStatus;
   readonly units: string;
   readonly load: string;
   readonly measurementLock: TableCell;
   readonly oomKills?: number;
 }
 export function machineReport(snapshot: MachineSnapshot, now = Date.now()): Report {
-  const { pool, ledger } = snapshot;
-  const available = ledger.machine.available_bytes / GIB;
+  const { pool, line } = snapshot;
   const machine: Table = {
     id: "machine",
     title: "The machine",
@@ -333,8 +309,9 @@ export function machineReport(snapshot: MachineSnapshot, now = Date.now()): Repo
       {
         what: "memory",
         state: {
-          text: `${gib(ledger.machine.available_bytes)} available of ${gib(ledger.machine.total_bytes)}`,
-          color: available < STOP_GIB ? "red" : available < HEAVY_GIB ? "yellow" : "green",
+          text: `${gib(line.machine.available_bytes)} available of ${gib(line.machine.total_bytes)}${line.line.length ? `; ${line.line.length} waiting for it` : ""}`,
+          // Memory is short when work waits for it: red when a wait is past its limit.
+          color: line.line.some(late) ? "red" : line.line.length ? "yellow" : "green",
         },
       },
       { what: "CPUs 4-5", state: snapshot.measurementLock },
@@ -365,7 +342,7 @@ export function machineReport(snapshot: MachineSnapshot, now = Date.now()): Repo
     }),
     tables: [
       machine,
-      ledgerTable(ledger, now),
+      lineTable(line, now),
       {
         id: "units",
         title: "NTS services",
@@ -375,6 +352,6 @@ export function machineReport(snapshot: MachineSnapshot, now = Date.now()): Repo
       },
       poolTable(pool),
     ],
-    gauges: machineGauges(ledger, pool, snapshot.oomKills),
+    gauges: machineGauges(line, pool, snapshot.oomKills),
   };
 }

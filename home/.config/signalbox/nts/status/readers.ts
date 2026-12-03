@@ -5,8 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import { benchmarkReport, conformanceCommits, conformanceReport } from "./records.ts";
 import { benchmarkHistory } from "./bench-history.ts";
 import type { BenchmarksSummary, ConformanceSummary } from "./records.ts";
-import { machineReport } from "./machine.ts";
-import type { LedgerStatus } from "./machine.ts";
+import { machineReport, readLineStatus } from "./machine.ts";
 import { pinnedNode, poolStatus } from "./commands.ts";
 import type { NtsPage, Report, TableCell } from "./model.ts";
 import { checked } from "./status.ts";
@@ -86,11 +85,15 @@ export function liveReaders(
     },
     async Machine() {
       const pool = await poolStatus(root, signal);
-      const ledger = checked<LedgerStatus>(
-        await json(["tooling/gate/admit.ts", "--status", "--json"]),
-        "memory",
-        [1],
-        "memory",
+      // Version 1 has named two shapes: the memory ledger, then (nts #1147) the machine line.
+      // It is read by its shape, so the old one fails by name rather than reading as empty.
+      const line = readLineStatus(
+        checked<unknown>(
+          await json(["tooling/gate/admit.ts", "--status", "--json"]),
+          "memory",
+          [1],
+          "memory",
+        ),
       );
       const listed = await run(
         "systemctl",
@@ -142,7 +145,7 @@ export function liveReaders(
       }
       return machineReport({
         pool,
-        ledger,
+        line,
         units: properties,
         oomKills,
         load: (await readFile("/proc/loadavg", "utf8")).split(" ").slice(0, 3).join(" "),

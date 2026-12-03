@@ -74,6 +74,31 @@ test("NTS health retains project thresholds, unknown ages, and unsupported forma
   );
 });
 
+test("the Machine page reads the machine line: started jobs, then who waits; the old ledger fails by name", async () => {
+  const { readLineStatus } = await import("./machine.ts");
+  const memory = sampleReports().Machine.tables.find((table) => table.id === "memory-line")!;
+  assert.deepEqual(
+    memory.rows.map((row) => [cellText(row.state), cellText(row.rank), cellText(row.peak)]),
+    [
+      ["started", "agent", "unmeasured"],
+      ["waiting, 1 of 1", "landing", ""],
+    ],
+  );
+  assert.match(memory.title ?? "", /1 started, 1\.0 GiB still to come; 1 waiting/);
+  assert.throws(
+    () =>
+      readLineStatus({
+        version: 1,
+        kind: "memory",
+        ledger: "memory.json",
+        machine: { total_bytes: 1, available_bytes: 1, floor_bytes: 1 },
+        admitted: [],
+        waiting: [],
+      }),
+    /does not read as the machine line/,
+  );
+});
+
 test("a landing answer says when it ran: start to end, with the date only when not today", async () => {
   const { ranAt } = await import("../status/landing.ts");
   const end = new Date(2026, 10, 17, 10, 42).getTime();
