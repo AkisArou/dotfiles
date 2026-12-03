@@ -44,13 +44,13 @@ export interface PoolStatus {
 
 const nullable = z.number().nullable();
 /**
- * What `admit.ts --status --json` prints (version 1, kind "memory"), the machine line
- * since nts #1147: who waits in the line, in its order; the jobs it started, each with
- * what it holds now, its key's measured peak and the growth still to come it is counted
- * for; and the last day's retries after the machine's OOM killer took a command.
+ * What `admit.ts --status --json` prints (kind "memory"), the machine line since nts
+ * #1147, version 2 from #1324: who waits in the line, in its order; the jobs it started,
+ * each with what it holds now, its key's measured peak and the growth still to come it is
+ * counted for; and the last day's retries after the machine's OOM killer took a command.
  */
 export const lineStatus = z.object({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   kind: z.literal("memory"),
   machine: z.object({ total_bytes: z.number(), available_bytes: z.number() }),
   line: z.array(
