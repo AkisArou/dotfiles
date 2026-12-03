@@ -61,7 +61,7 @@ export function liveReaders(
       return { status: await fullCheckStatus(root, signal) };
     } catch (error) {
       signal.throwIfAborted();
-      return { problem: `the full check's status could not be read: ${(error as Error).message}` };
+      return { problem: `full check status unreadable (${(error as Error).message})` };
     }
   }
   /** A part's last run as the records' check: its verdict, and each step's from its summary. */

@@ -117,15 +117,14 @@ function ReadAt({ report }: { report: Reading | undefined }) {
   );
 }
 
-/** Where results come from, at which commit and when, coloured once late; and what else to know. */
-function From({ source, lead }: { source: Source; lead: string }) {
+/** A source as a label and its details (commit · behind main · when), coloured once late; then what else to know. */
+function From({ source }: { source: Source }) {
   const line = sourceLine(source, Date.now());
-  // A line each: the source, then what else to know.
   return (
     <>
       <div>
         <Text type="supporting" className={line.color ? `nts-${line.color}` : undefined}>
-          {lead} {line.text}
+          <strong>{line.label}</strong> {line.detail}
         </Text>
       </div>
       {source.note && (
@@ -139,6 +138,8 @@ function From({ source, lead }: { source: Source; lead: string }) {
   );
 }
 
+const sourceKey = (source: Source) => `${source.what}/${source.commit ?? ""}/${source.at ?? ""}`;
+
 /** The page's results by where they come from; a page with none is live, as old as its reading. */
 function ResultsFrom({ report }: { report: Reading | undefined }) {
   if (!report) return null;
@@ -146,17 +147,13 @@ function ResultsFrom({ report }: { report: Reading | undefined }) {
   if (!sources.length)
     return (
       <Text type="supporting" color="secondary">
-        Live: as of the reading
+        Live (as of the reading)
       </Text>
     );
   return (
     <>
       {sources.map((source) => (
-        <From
-          key={`${source.what}/${source.commit ?? ""}/${source.at ?? ""}`}
-          source={source}
-          lead="Results from"
-        />
+        <From key={sourceKey(source)} source={source} />
       ))}
     </>
   );
@@ -203,7 +200,9 @@ export function NtsView({ project, page }: { project: Project; page: NtsPage }) 
             >
               {table.from && (
                 <div className="panel-body">
-                  <From source={table.from} lead="From" />
+                  {table.from.map((source) => (
+                    <From key={sourceKey(source)} source={source} />
+                  ))}
                 </div>
               )}
               {facts && (

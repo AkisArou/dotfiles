@@ -24,7 +24,7 @@ export type Behind = { readonly commits: number; readonly compiler: number };
  * it is as old as the reading.
  */
 export type Source = {
-  /** What measured them, in words: "the newest complete benchmark run". */
+  /** What measured them, as a label: "Census (last green wide run)". */
   readonly what: string;
   readonly commit?: string | null;
   readonly behind?: Behind;
@@ -33,7 +33,7 @@ export type Source = {
   /** Past this age (ms) the results are late (yellow); past `stale`, very late (red). */
   readonly late?: number;
   readonly stale?: number;
-  /** What a reader of the results should also know: a newer run that is not shown, and why. */
+  /** What else to know, compact: a newer run not shown, and why. */
   readonly note?: string;
 };
 export type Table = {
@@ -48,7 +48,7 @@ export type Table = {
   readonly key?: string;
   readonly facts?: readonly (readonly [string, string])[];
   /** Where the table's results come from; absent on a live table. */
-  readonly from?: Source;
+  readonly from?: readonly Source[];
   /** A row's own table, by the row's key: what its details show (a case's runs). */
   readonly details?: Readonly<Record<string, Table>>;
 };
@@ -97,7 +97,7 @@ export function ago(ms: number): string {
   const span = Math.max(0, ms);
   if (span < HOUR) return `${Math.round(span / 60_000)} min`;
   if (span < 2 * DAY) return `${(span / HOUR).toFixed(span < 10 * HOUR ? 1 : 0)} h`;
-  return `${(span / DAY).toFixed(1)} days`;
+  return `${(span / DAY).toFixed(1)} d`;
 }
 /** A moment as the pages write it: the local date and time, and how long ago. */
 export function moment(at: number, now: number): string {
@@ -105,19 +105,19 @@ export function moment(at: number, now: number): string {
   const two = (value: number) => String(value).padStart(2, "0");
   return `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())} (${ago(now - at)} ago)`;
 }
-/** How far behind main a commit is, in words. */
+/** How far behind main a commit is: `270 behind main (48 compiler)`. */
 export function behindText(behind: Behind): string {
-  if (!behind.commits) return "main's tip";
-  return `${behind.commits} commit${behind.commits === 1 ? "" : "s"} behind main, ${behind.compiler} of them to the compiler`;
+  if (!behind.commits) return "at main";
+  return `${behind.commits} behind main (${behind.compiler} compiler)`;
 }
-/** A source in one line, coloured by its age against its own expectation. */
+/**
+ * A source as a label and its details (`0cd07c4baf18 · 563 behind main (87 compiler) ·
+ * 11-27 06:18 (6.8 d ago)`), coloured by its age against its own expectation.
+ */
 export function sourceLine(
   source: Source,
   now: number,
-): { readonly text: string; readonly color?: Color } {
-  const commit = source.commit
-    ? `${source.commit.slice(0, 12)}${source.behind ? ` (${behindText(source.behind)})` : ""}`
-    : "";
+): { readonly label: string; readonly detail: string; readonly color?: Color } {
   const age = source.at ? now - source.at : undefined;
   const color =
     age === undefined
@@ -127,20 +127,26 @@ export function sourceLine(
         : source.late !== undefined && age > source.late
           ? ("yellow" as const)
           : undefined;
-  const where = [commit, source.at ? moment(source.at, now) : ""].filter(Boolean).join(" · ");
-  return { text: where ? `${source.what}: ${where}` : source.what, ...(color ? { color } : {}) };
+  const detail = [
+    source.commit?.slice(0, 12),
+    source.behind && behindText(source.behind),
+    source.at ? moment(source.at, now) : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { label: source.what, detail, ...(color ? { color } : {}) };
 }
 /** The different sources a report's tables show, in their order. */
 export function sourcesOf(report: Report): Source[] {
   const seen = new Set<string>();
-  return report.tables.flatMap((table) => {
-    const source = table.from;
-    if (!source) return [];
-    const key = `${source.what}\0${source.commit ?? ""}\0${source.at ?? ""}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [source];
-  });
+  return report.tables.flatMap((table) =>
+    (table.from ?? []).filter((source) => {
+      const key = `${source.what}\0${source.commit ?? ""}\0${source.at ?? ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
 }
 export function cellText(cell: TableCell | undefined): string {
   return cell === undefined ? "" : typeof cell === "object" ? cell.text : String(cell);

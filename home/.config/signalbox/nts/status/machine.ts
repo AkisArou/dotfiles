@@ -93,7 +93,7 @@ export function lineTable(status: LineStatus, nowMs: number): Table {
   const retries = status.oom_retries.length;
   return {
     id: "memory-line",
-    title: `Memory: ${status.started.length} started, ${gib(total(status.started.map((job) => job.to_come_bytes)))} still to come; ${status.line.length || "none"} waiting${retries ? `; ${retries} OOM ${retries === 1 ? "retry" : "retries"} in the last day` : ""}`,
+    title: `Memory: ${status.started.length} started · ${gib(total(status.started.map((job) => job.to_come_bytes)))} to come · ${status.line.length || "none"} waiting${retries ? ` · ${retries} OOM ${retries === 1 ? "retry" : "retries"} (24 h)` : ""}`,
     key: "id",
     columns: [
       { key: "state", label: "" },

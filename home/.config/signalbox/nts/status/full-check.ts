@@ -157,7 +157,7 @@ const two = (
 function benchmarksCell(bench: BenchmarksRun, now: number): TableCell {
   const color = RECORDS_COLOR[benchmarksPhase(bench)];
   return {
-    text: `${short(bench.commit)}, ${when(bench.at, now)}: ${bench.result}`,
+    text: `${short(bench.commit)} · ${when(bench.at, now)} · ${bench.result}`,
     ...(color ? { color } : {}),
   };
 }
@@ -168,7 +168,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
   // Landing to verified: past an hour wants a look, past three it is late.
   const behind: TableCell = status.behind
     ? {
-        text: `${status.behind.commits} commits${delay !== null ? `, the oldest landed ${hours(delay)} ago` : ""}`,
+        text: `${status.behind.commits} commits${delay !== null ? ` (oldest landed ${hours(delay)} ago)` : ""}`,
         ...(delay !== null && delay > 3 * 3600
           ? { color: "red" as const }
           : delay !== null && delay > 3600
@@ -186,7 +186,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
     [
       "now",
       status.now
-        ? `${status.now.doing} on ${short(status.now.commit)}, for ${hours(status.now.seconds)}`
+        ? `${status.now.doing} · ${short(status.now.commit)} · ${hours(status.now.seconds)}`
         : "idle",
     ],
     ["main", short(status.main)],
@@ -232,7 +232,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
         last?.verdict === "green"
           ? "this one"
           : status.last_green
-            ? `${short(status.last_green.commit)}, ${when(status.last_green.at, now)}`
+            ? `${short(status.last_green.commit)} · ${when(status.last_green.at, now)}`
             : "none",
       run: last?.run ?? "",
     };
@@ -292,7 +292,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
         accepted: listed?.accepted ?? "",
         last: last
           ? {
-              text: `${short(last.commit)}, ${when(last.at, now)}: ${last.result}`,
+              text: `${short(last.commit)} · ${when(last.at, now)} · ${last.result}`,
               ...(RECORDS_COLOR[recordsPhase(last)]
                 ? { color: RECORDS_COLOR[recordsPhase(last)] }
                 : {}),
@@ -304,8 +304,8 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
   const count: Table = {
     id: "full-check-count",
     title: status.count
-      ? `The count: ${status.count.verdict}, ${when(status.count.at, now)}`
-      : "The count",
+      ? `Count: ${status.count.verdict} · ${when(status.count.at, now)}`
+      : "Count",
     columns: [{ key: "line", label: "line" }],
     rows:
       status.count?.verdict === "PASS"
@@ -314,7 +314,7 @@ export function fullCheckReport(status: FullCheckStatus, now = Date.now()): Repo
   };
   const tasks: Table = {
     id: "full-check-tasks",
-    title: "Still to be made issues",
+    title: "Issues to make",
     columns: [
       { key: "line", label: "line" },
       { key: "when", label: "noted", align: "right" },
@@ -383,10 +383,10 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
     const red = part === "core" ? "red" : "amber";
     return {
       id: part,
-      label: part === "core" ? "the core's last run" : "the wide steps' last run",
+      label: part === "core" ? "core last run" : "wide last run",
       section,
       value: last?.verdict === "red" ? 1 : 0,
-      text: last ? `${last.verdict} on ${short(last.commit)}, ${when(last.at, now)}` : "none yet",
+      text: last ? `${last.verdict} · ${short(last.commit)} · ${when(last.at, now)}` : "none yet",
       state: last?.verdict === "red" ? red : last?.verdict === "held" ? "amber" : "ok",
       ...(last?.failed.length
         ? { why: `failed: ${last.failed.join(", ")}; log ${last.run}` }
@@ -407,24 +407,24 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
       label: `${part} records`,
       section,
       value: pending,
-      text: `${pending} pending${last ? `; last written ${when(last.at, now)}` : ""}`,
+      text: `${pending} pending${last ? ` · written ${when(last.at, now)}` : ""}`,
       state: phase === "failed" ? "red" : phase === "not landed" || late ? "amber" : "ok",
       ...(phase === "failed" || phase === "not landed"
         ? { why: last?.result }
         : late
-          ? { why: "listed and not written within a day" }
+          ? { why: "listed, unwritten for a day" }
           : {}),
     };
   });
   return [
     {
       id: "controller",
-      label: "the full check",
+      label: "controller",
       section,
       value: status.controller.running ? 1 : 0,
       text: status.controller.running
         ? status.now
-          ? `${status.now.doing} on ${short(status.now.commit)}, for ${hours(status.now.seconds)}`
+          ? `${status.now.doing} · ${short(status.now.commit)} · ${hours(status.now.seconds)}`
           : "idle"
         : "not running",
       state: status.controller.running ? "ok" : "red",
@@ -440,15 +440,13 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
       unit: "hours",
       ...(delay === null ? { text: "nothing waits" } : {}),
       limits: { amber: 1, red: 3 },
-      ...(status.behind?.commits
-        ? { why: `${status.behind.commits} commits on main not verified yet` }
-        : {}),
+      ...(status.behind?.commits ? { why: `${status.behind.commits} commits unverified` } : {}),
     },
     verdict("core"),
     verdict("wide"),
     {
       id: "culprits",
-      label: "culprits whose revert has not landed",
+      label: "culprits (revert not landed)",
       section,
       value: status.culprits.length,
       limits: { amber: 1 },
@@ -466,7 +464,7 @@ export function fullCheckGauges(status: FullCheckStatus, now = Date.now()): Gaug
     ...records,
     {
       id: "count",
-      label: "the count",
+      label: "count",
       section,
       value: status.count && status.count.verdict !== "PASS" ? status.count.lines.length : 0,
       text: status.count

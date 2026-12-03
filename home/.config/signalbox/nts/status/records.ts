@@ -167,12 +167,10 @@ function newestRun(
   const night = context.night;
   const later = night && Date.parse(night.at) > finished ? night : undefined;
   const note = later
-    ? later.measured
-      ? `the full check measured a newer night at ${moment(Date.parse(later.at), now)}; it shows here once its results land: ${later.result}`
-      : `the full check's night at ${moment(Date.parse(later.at), now)} kept no run: ${later.result}`
+    ? `Night ${moment(Date.parse(later.at), now)}: ${later.measured ? "measured, not landed yet" : "no run"} (${later.result})`
     : context.problem;
   return {
-    what: "the newest complete benchmark run",
+    what: "Benchmark run (newest complete)",
     commit: run.compiler.commit,
     ...(context.behind ? { behind: context.behind } : {}),
     at: finished,
@@ -226,7 +224,7 @@ function runTable(summary: BenchmarksSummary, now: number): Table {
   if (!run)
     return {
       id: "bench-run",
-      title: "No complete benchmark run is kept",
+      title: "No complete benchmark run kept",
       columns: [
         { key: "what", label: "" },
         { key: "state", label: "" },
@@ -238,7 +236,7 @@ function runTable(summary: BenchmarksSummary, now: number): Table {
   const comparator = (name: string) => run.comparators[name]?.version ?? "not run";
   return {
     id: "bench-run",
-    title: "The newest complete run",
+    title: "Newest run",
     columns: [
       { key: "what", label: "" },
       { key: "state", label: "" },
@@ -275,7 +273,7 @@ function countsTable(summary: BenchmarksSummary): Table {
     value ? (color ? { text: String(value), color } : value) : "";
   return {
     id: "bench-counts",
-    title: "Against the comparators: rows won, tied, short (not 0.8× node or Bun JIT), lost",
+    title: "Verdicts per comparator (short: not 0.8× node or Bun JIT)",
     columns: [
       { key: "backend", label: "backend" },
       { key: "versus", label: "against" },
@@ -312,7 +310,7 @@ function rowsTable(summary: BenchmarksSummary, runs: readonly Run[] = []): Table
     Math.max(...BACKENDS.map((backend) => row.backends[backend]?.versus.node?.ratio ?? 0));
   return {
     id: "bench-rows",
-    title: "Each case, worst against node first: a backend's time over the comparator's",
+    title: "Cases (nts time / comparator's; worst vs node first)",
     key: "case",
     columns: [
       { key: "case", label: "case" },
@@ -396,7 +394,7 @@ export function benchmarkGauges(summary: BenchmarksSummary, now: number): Gauge[
     return [
       {
         id: "run",
-        label: "the newest complete run",
+        label: "newest run age",
         section,
         value: 0,
         text: "none kept",
@@ -415,16 +413,16 @@ export function benchmarkGauges(summary: BenchmarksSummary, now: number): Gauge[
   return [
     {
       id: "run",
-      label: "the newest complete run",
+      label: "newest run age",
       section,
       value: Math.round(((now - Date.parse(run.finishedAt)) / DAY) * 10) / 10,
       unit: "days",
       limits: { amber: 2, red: 7 },
-      why: `run ${run.id}, against node ${run.comparators["node"]?.version ?? "?"}: every number on the tab is from it`,
+      why: `${run.id} (node ${run.comparators["node"]?.version ?? "?"})`,
     },
     {
       id: "slower",
-      label: "rows slower than their own best",
+      label: "slower than own best",
       section,
       value: slower.length,
       limits: { amber: 1 },
@@ -432,11 +430,11 @@ export function benchmarkGauges(summary: BenchmarksSummary, now: number): Gauge[
     },
     {
       id: "lost",
-      label: "rows lost to node",
+      label: "lost to node",
       section,
       value: lost.reduce((sum, [, count]) => sum + count, 0),
       text: lost.map(([backend, count]) => `${NAME[backend]} ${count}`).join(", "),
-      why: "the goal is to beat node on every row",
+      why: "goal: beat node on every row",
     },
   ];
 }
@@ -518,13 +516,12 @@ function censusSource(
   now: number,
 ): Source {
   const wide = context.wide;
-  const newer =
+  const note =
     wide && wide.verdict !== "green" && Date.parse(wide.at) > Date.parse(census.at)
-      ? `the newest wide run, at ${short(wide.commit)} on ${moment(Date.parse(wide.at), now)}, was ${outcome(wide)}, so its census is not shown`
-      : undefined;
-  const note = newer ?? context.problem;
+      ? `Newer wide run ${short(wide.commit)} ${moment(Date.parse(wide.at), now)}: ${wide.verdict}, census not shown`
+      : context.problem;
   return {
-    what: "the census of the full check's last green wide run",
+    what: "Census (last green wide run)",
     commit: census.commit,
     ...(context.censusBehind ? { behind: context.censusBehind } : {}),
     at: Date.parse(census.at),
@@ -534,26 +531,32 @@ function censusSource(
   };
 }
 
+/** What each part of the full check checks of the records, as its source's label says it. */
+const CHECKS = {
+  core: "Core check (test262, TypeScript, bench compile)",
+  wide: "Wide check (dex, bench runs)",
+} as const;
 /**
- * The records: what the core's last run checked them against. The core runs on each
- * new main, so six hours without one is late and a day very late.
+ * The runs that last checked the records against main: the core's (it runs on each new
+ * main, so six hours is late and a day very late) and the wide steps' (a few times a
+ * day: two days late, a week very late), with what came of a run that was not green.
  */
-function recordsSource(context: ConformanceContext): Source {
-  const core = context.core;
-  if (!core)
+function recordsSources(context: ConformanceContext): Source[] {
+  return (["core", "wide"] as const).map((part) => {
+    const run = context[part];
+    const [late, stale] = part === "core" ? [6 * HOUR, DAY] : [2 * DAY, 7 * DAY];
+    if (!run) return { what: CHECKS[part], note: context.problem ?? "no run yet" };
+    const note = run.verdict === "green" ? context.problem : outcome(run);
     return {
-      what: "the full check's core runs, which check these records",
-      note: context.problem ?? "the core has not run yet",
+      what: CHECKS[part],
+      commit: run.commit,
+      ...(run.behind ? { behind: run.behind } : {}),
+      at: Date.parse(run.at),
+      late,
+      stale,
+      ...(note ? { note } : {}),
     };
-  return {
-    what: "the full check's last core run, which checks these records",
-    commit: core.commit,
-    ...(core.behind ? { behind: core.behind } : {}),
-    at: Date.parse(core.at),
-    late: 6 * HOUR,
-    stale: DAY,
-    ...(context.problem ? { note: context.problem } : {}),
-  };
+  });
 }
 
 /** The gate steps that check each record, and the part of the full check that runs them. */
@@ -575,14 +578,16 @@ function checkedBy(
   return { part: "wide", steps: ["dex"] };
 }
 
-/** Whether a part's last run checked a record, and what came of it, with when. */
+/**
+ * What a part's last run made of a record: `pass (core)`, `FAIL (core)`, or `not run
+ * (wide held)`; the run's commit and time are its source's, at the table's head.
+ */
 function checkedCell(
+  part: "core" | "wide",
   run: CheckRun | null | undefined,
   steps: readonly string[],
-  now: number,
 ): TableCell {
-  if (!run) return { text: "not run yet", color: "gray" };
-  const where = `${short(run.commit)} · ${moment(Date.parse(run.at), now)}`;
+  if (!run) return { text: `no run yet (${part})`, color: "gray" };
   // Without its summary, a run says only which steps failed; a green one passed them all.
   const verdicts = steps.map((step) =>
     run.steps
@@ -594,13 +599,10 @@ function checkedCell(
           : undefined,
   );
   if (verdicts.some((verdict) => verdict === "FAIL"))
-    return { text: `FAIL at ${where}`, color: "red", bold: true };
+    return { text: `FAIL (${part})`, color: "red", bold: true };
   if (verdicts.every((verdict) => verdict === "PASS"))
-    return { text: `pass at ${where}`, color: "green" };
-  return {
-    text: `not checked by the last run: ${outcome(run)} at ${where}`,
-    color: "yellow",
-  };
+    return { text: `pass (${part})`, color: "green" };
+  return { text: `not run (${part} ${run.verdict})`, color: "yellow" };
 }
 
 /**
@@ -620,8 +622,7 @@ function suiteTable(summary: ConformanceSummary, context: ConformanceContext, no
     { key: "noVerdict", label: "no verdict", align: "right" as const },
     { key: "why", label: "why not run" },
   ];
-  const title =
-    "The whole test262 suite, each case once: refused cases did not build, unattempted ones the strict lane or the harness leave out";
+  const title = "test262 suite (each case once)";
   const census = summary.census;
   if (!census)
     return {
@@ -699,25 +700,21 @@ function suiteTable(summary: ConformanceSummary, context: ConformanceContext, no
     columns,
     rows,
     facts: [
-      [
-        "pass",
-        "strict-pass: one strict variant per file; sloppy-only files are counted and not run",
-      ],
+      ["pass", "strict-pass (one strict variant per file; sloppy-only counted, not run)"],
+      ["refused", "did not build"],
+      ["not attempted", "left out by the strict lane or the harness"],
     ],
-    from: censusSource(census, context, now),
+    from: [censusSource(census, context, now)],
   };
 }
 
 /**
  * The records each backend is held to, a row each: how many pass, what the rest are,
- * what is pending, and the full check's last run that checked the record against main
- * (a record's rows are rewritten as outcomes improve, so this is how current it is).
+ * what is pending, and what the full check's last run that checks the record made of it
+ * against main (a record's rows are rewritten as outcomes improve, so this is how
+ * current it is).
  */
-function conformanceTable(
-  summary: ConformanceSummary,
-  context: ConformanceContext,
-  now: number,
-): Table {
+function conformanceTable(summary: ConformanceSummary, context: ConformanceContext): Table {
   const rows = BACKENDS.flatMap((backend) => {
     const records = summary.backends[backend];
     if (!records) return [];
@@ -736,7 +733,7 @@ function conformanceTable(
         cases,
         rest: failing(outcomes),
         pending: pending ? { text: String(pending), color: "yellow" as const } : "",
-        checked: checkedCell(context[part], steps, now),
+        checked: checkedCell(part, context[part], steps),
         by: `${part}: ${steps.join(", ")}`,
       };
     };
@@ -781,19 +778,18 @@ function conformanceTable(
   });
   return {
     id: "conformance",
-    title:
-      "The records each backend is held to; pending cases are written by the full check after landing",
+    title: "Records (per backend; pending: written after landing)",
     key: "record",
     columns: [
       { key: "record", label: "record" },
       { key: "pass", label: "pass", align: "right" },
       { key: "cases", label: "of", align: "right" },
       { key: "pending", label: "pending", align: "right" },
-      { key: "checked", label: "checked against main" },
-      { key: "rest", label: "the rest" },
+      { key: "checked", label: "check" },
+      { key: "rest", label: "other outcomes" },
     ],
     rows,
-    from: recordsSource(context),
+    from: recordsSources(context),
   };
 }
 
@@ -815,13 +811,13 @@ export function conformanceGauges(
     const age = now - Date.parse(census.at);
     gauges.push({
       id: "census.age",
-      label: "the test262 census",
+      label: "census age",
       section,
       value: Math.round((age / DAY) * 10) / 10,
       unit: "days",
-      text: `${ago(age)} old, at ${short(census.commit)}`,
+      text: `${ago(age)} (${short(census.commit)})`,
       limits: { amber: 2, red: 7 },
-      why: censusSource(census, context, now).note ?? "the full check's last green wide run",
+      why: censusSource(census, context, now).note ?? "last green wide run",
     });
   }
   const core = context.core;
@@ -834,14 +830,14 @@ export function conformanceGauges(
     ).filter((step, index, all) => all.indexOf(step) === index && core.steps?.[step] === "FAIL");
     gauges.push({
       id: "records.checked",
-      label: "the records, checked against main",
+      label: "core records check",
       section,
       value: Math.round((age / HOUR) * 10) / 10,
       unit: "hours",
-      text: `${failed.length ? `FAIL (${failed.join(", ")})` : "checked"} at ${short(core.commit)}, ${ago(age)} ago`,
+      text: `${failed.length ? `FAIL (${failed.join(", ")})` : "pass"} · ${ago(age)} ago (${short(core.commit)})`,
       limits: { amber: 6, red: 24 },
       ...(failed.length ? { state: "red" as const } : {}),
-      why: "the full check's core checks every record but dex and benchmark runs on each new main",
+      why: "test262, TypeScript and bench compile records, on each new main",
     });
   }
   return gauges;
@@ -863,7 +859,7 @@ export function benchmarkReport(
   const regressions = regressionCount(runs);
   // Every table ends at the newest run: the progress and changes tables lead up to it.
   const from = newestRun(summary, context, now);
-  const sourced = (table: Table): Table => (from ? { ...table, from } : table);
+  const sourced = (table: Table): Table => (from ? { ...table, from: [from] } : table);
   return {
     tables: [
       ...(progress ? [progress] : []),
@@ -879,11 +875,11 @@ export function benchmarkReport(
         : [
             {
               id: "bench-regressions",
-              label: "cases slower than the last run, beyond their noise",
+              label: "slower than last run (beyond noise)",
               section: "benchmarks",
               value: regressions,
               limits: { amber: 1, red: 10, worse: "higher" as const },
-              why: "per case and backend, nts's own time between the two newest complete runs",
+              why: "per case and backend, the two newest runs",
             },
           ]),
     ],
@@ -895,7 +891,7 @@ export function conformanceReport(
   now = Date.now(),
 ): Report {
   return {
-    tables: [suiteTable(summary, context, now), conformanceTable(summary, context, now)],
+    tables: [suiteTable(summary, context, now), conformanceTable(summary, context)],
     gauges: conformanceGauges(summary, context, now),
   };
 }

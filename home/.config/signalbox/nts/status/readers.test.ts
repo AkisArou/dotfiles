@@ -48,13 +48,13 @@ test("live NTS readers execute status commands, reject changed formats and suppo
     const records = (await readers.Conformance()).tables.find(
       (table) => table.id === "conformance",
     );
-    assert.equal(records?.from?.note, "the core has not run yet");
+    assert.equal(records?.from?.[0]?.note, "no run yet");
     // Unreadable, the full check's status is said beside the records, which still show.
     await rm(join(root, "tooling/full-check/service.ts"));
     assert.match(
-      (await readers.Conformance()).tables.find((table) => table.id === "conformance")?.from
+      (await readers.Conformance()).tables.find((table) => table.id === "conformance")?.from?.[0]
         ?.note ?? "",
-      /the full check's status could not be read/,
+      /^full check status unreadable \(/,
     );
     assert.deepEqual(
       (await readFile(join(root, "commands.jsonl"), "utf8"))

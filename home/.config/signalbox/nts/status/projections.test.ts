@@ -29,20 +29,22 @@ test("NTS benchmark and census projections preserve comparators, coverage, ratio
       .find((table) => table.id === "conformance")!
       .rows.some((row) => cellText(row.record) === "C test262 frontend negatives"),
   );
-  // Each record says the full check's run that last checked it, and what came of it.
+  // Each record says what the full check's last run that checks it made of it; the
+  // runs' commits and times head the table.
   const records = conformance.tables.find((table) => table.id === "conformance")!;
   const checked = (record: string) =>
     cellText(records.rows.find((row) => cellText(row.record) === record)?.checked);
-  assert.match(
-    checked("C test262 runtime"),
-    /^pass at bbbbbbbbbbbb · \d\d-\d\d \d\d:\d\d \(3\.0 h ago\)$/,
+  assert.equal(checked("C test262 runtime"), "pass (core)");
+  assert.equal(checked("JVM TypeScript"), "FAIL (core)");
+  assert.equal(checked("JVM test262 runtime"), "not run (core red)");
+  assert.equal(checked("JVM dex"), "pass (wide)");
+  assert.deepEqual(
+    records.from?.map((source) => [source.what.split(" ")[0], source.note]),
+    [
+      ["Core", "red (typescript-jvm)"],
+      ["Wide", "red (integrity)"],
+    ],
   );
-  assert.match(checked("JVM TypeScript"), /^FAIL at bbbbbbbbbbbb/);
-  assert.match(
-    checked("JVM test262 runtime"),
-    /^not checked by the last run: red \(typescript-jvm\) at b{12} · /,
-  );
-  assert.match(checked("JVM dex"), /^pass at /);
   assert.equal(
     conformance.gauges.find((gauge) => gauge.id === "records.checked")?.state,
     "red",
@@ -73,12 +75,12 @@ test("NTS health retains project thresholds, unknown ages, and unsupported forma
         jvm: {},
       },
     },
-    { problem: "the full check's status could not be read: no such file" },
+    { problem: "full check status unreadable (no such file)" },
   );
   assert.deepEqual(report.gauges, []);
   const records = report.tables.find((table) => table.id === "conformance")!;
-  assert.equal(cellText(records.rows[0]?.checked), "not run yet");
-  assert.match(records.from?.note ?? "", /could not be read: no such file/);
+  assert.equal(cellText(records.rows[0]?.checked), "no run yet (core)");
+  assert.match(records.from?.[0]?.note ?? "", /unreadable \(no such file\)/);
   assert.throws(() => readFullCheck({ version: 3, kind: "full-check" }), /unsupported/);
   assert.throws(
     () => readFullCheck({ version: 1, kind: "full-check", core: {} }),
@@ -96,7 +98,7 @@ test("the Machine page reads the machine line: started jobs, then who waits; ver
       ["waiting, 1 of 1", "landing", ""],
     ],
   );
-  assert.match(memory.title ?? "", /1 started, 1\.0 GiB still to come; 1 waiting/);
+  assert.match(memory.title ?? "", /1 started · 1\.0 GiB to come · 1 waiting/);
   const line = { version: 1, kind: "memory", machine: { total_bytes: 1, available_bytes: 1 } };
   assert.throws(
     () => readLineStatus({ ...line, line: [], started: [], oom_retries: [] }),
@@ -165,18 +167,20 @@ test("each page says where its results come from: the commit, how far behind mai
     1,
     "every benchmark table is of the newest run",
   );
-  assert.equal(
-    sourceLine(newest!, now).text,
-    `the newest complete benchmark run: ${"a".repeat(12)} (6 commits behind main, 2 of them to the compiler) · ${moment(now - 2 * 3_600_000, now)}`,
-  );
-  assert.match(newest!.note ?? "", /kept no run: nts-bench exited 1/);
-  const [census, records] = sourcesOf(reports.Conformance);
-  assert.match(census!.what, /census of the full check's last green wide run/);
+  assert.deepEqual(sourceLine(newest!, now), {
+    label: "Benchmark run (newest complete)",
+    detail: `${"a".repeat(12)} · 6 behind main (2 compiler) · ${moment(now - 2 * 3_600_000, now)}`,
+  });
+  assert.match(moment(now - 2 * 3_600_000, now), /^\d\d-\d\d \d\d:\d\d \(2\.0 h ago\)$/);
   assert.match(
-    census!.note ?? "",
-    /newest wide run, at b{12} .* was red \(integrity\), so its census is not shown/,
+    newest!.note ?? "",
+    /^Night \d\d-\d\d \d\d:\d\d \(1\.0 h ago\): no run \(nts-bench exited 1/,
   );
-  assert.match(records!.what, /last core run/);
+  const [census, records, wide] = sourcesOf(reports.Conformance);
+  assert.equal(census!.what, "Census (last green wide run)");
+  assert.match(census!.note ?? "", /^Newer wide run b{12} .*: red, census not shown$/);
+  assert.match(records!.what, /^Core check/);
+  assert.match(wide!.what, /^Wide check/);
   assert.equal(sourceLine(records!, now).color, undefined, "three hours is not late for the core");
   assert.equal(sourceLine({ ...records!, at: now - 30 * 3_600_000 }, now).color, "red");
   assert.equal(sourceLine({ ...records!, at: now - 8 * 3_600_000 }, now).color, "yellow");

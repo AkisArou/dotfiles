@@ -270,8 +270,7 @@ export function progressTable(runs: readonly Run[]): Table | undefined {
   );
   return {
     id: "bench-progress",
-    title:
-      "Against each comparator: the geometric mean of nts's time over theirs (lower is better)",
+    title: "Geomean vs comparators (nts time / theirs; lower is better)",
     key: "pair",
     columns: [
       { key: "backend", label: "nts" },
@@ -287,10 +286,7 @@ export function progressTable(runs: readonly Run[]): Table | undefined {
     rows,
     facts: [
       ["newest run", shortId(latest)],
-      [
-        "own language",
-        "C++ for C and LLVM, Java for the JVM, over the cases written in it; nts comes as close as it can, with no won or lost",
-      ],
+      ["own language", "C++ (C, LLVM), Java (JVM), on the cases written in it; no won or lost"],
       ...(previous ? ([["compared with", shortId(previous)]] as const) : []),
       ...comparatorChanges(previous, latest),
     ],
@@ -445,7 +441,7 @@ export function changesTable(runs: readonly Run[]): Table | undefined {
   const regressions = found.filter((each) => each.change > 1).length;
   return {
     id: "bench-changes",
-    title: `Since the last run, beyond each case's noise: ${regressions} slower, ${found.length - regressions} faster`,
+    title: `Changes vs last run (beyond noise): ${regressions} slower, ${found.length - regressions} faster`,
     key: "case",
     columns: [
       { key: "case", label: "case" },
