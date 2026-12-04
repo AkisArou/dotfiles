@@ -139,13 +139,14 @@ export function liveReaders(
     },
     async Machine() {
       const pool = await poolStatus(root, signal);
-      // Version 2 is the machine line (nts #1324). Its fields are read by shape too, so a
+      // Version 3 is the machine line (nts #1324) with the landing's protection (#1357).
+      // Its fields are read by shape too, so a
       // change that keeps the version fails by name rather than reading as empty.
       const line = readLineStatus(
         checked<unknown>(
           await json(["tooling/gate/admit.ts", "--status", "--json"]),
           "memory",
-          [2],
+          [3],
           "memory",
         ),
       );

@@ -44,13 +44,15 @@ export interface PoolStatus {
 
 const nullable = z.number().nullable();
 /**
- * What `admit.ts --status --json` prints (kind "memory", version 2): the machine line,
+ * What `admit.ts --status --json` prints (kind "memory", version 3): the machine line,
  * who waits in it, in its order; the jobs it started,
  * each with what it holds now, its key's measured peak and the growth still to come it is
- * counted for; and the last day's retries after the machine's OOM killer took a command.
+ * counted for; the last day's retries after the machine's OOM killer took a command; and
+ * the landing's protection (version 3, nts #1357): the room every line keeps for it, read
+ * from the landing slice's memory.low; `stale` when it is raised while nothing is checked.
  */
 export const lineStatus = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   kind: z.literal("memory"),
   machine: z.object({ total_bytes: z.number(), available_bytes: z.number() }),
   line: z.array(
@@ -69,6 +71,12 @@ export const lineStatus = z.object({
     }),
   ),
   oom_retries: z.array(z.unknown()),
+  landing_protection: z.object({
+    bytes: nullable,
+    checking: z.boolean().nullable(),
+    stale: z.boolean(),
+    unread: z.string().nullable(),
+  }),
 });
 export type LineStatus = z.infer<typeof lineStatus>;
 /** The status as the machine line, or an error naming what does not read as one. */
@@ -88,12 +96,19 @@ const late = (waiter: LineStatus["line"][number]) =>
   (waiter.rank === "landing" && waiter.waited_s > LANDING_WAIT_S) || waiter.waited_s > ANY_WAIT_S;
 const total = (bytes: readonly number[]) => bytes.reduce((sum, each) => sum + each, 0);
 
+/** The landing's protection, compact: `landing kept 16.4 GiB (checking)`. */
+function protectionText(protection: LineStatus["landing_protection"]): string {
+  if (protection.bytes === null) return "landing protection unread";
+  if (!protection.bytes)
+    return `landing kept none${protection.checking ? " (checking, unprotected)" : ""}`;
+  return `landing kept ${gib(protection.bytes)}${protection.stale ? " (none checking: stale)" : protection.checking ? " (checking)" : ""}`;
+}
 /** The machine line as a table: the jobs it started, then who waits, in its order. */
 export function lineTable(status: LineStatus, nowMs: number): Table {
   const retries = status.oom_retries.length;
   return {
     id: "memory-line",
-    title: `Memory: ${status.started.length} started · ${gib(total(status.started.map((job) => job.to_come_bytes)))} to come · ${status.line.length || "none"} waiting${retries ? ` · ${retries} OOM ${retries === 1 ? "retry" : "retries"} (24 h)` : ""}`,
+    title: `Memory: ${status.started.length} started · ${gib(total(status.started.map((job) => job.to_come_bytes)))} to come · ${status.line.length || "none"} waiting · ${protectionText(status.landing_protection)}${retries ? ` · ${retries} OOM ${retries === 1 ? "retry" : "retries"} (24 h)` : ""}`,
     key: "id",
     columns: [
       { key: "state", label: "" },
@@ -183,6 +198,26 @@ export function machineGauges(
       ...(line.line.length
         ? { why: `${line.line.length} waiting; first ${line.line[0]?.what ?? ""}` }
         : {}),
+    },
+    {
+      id: "memory.landing-protection",
+      label: "landing protection",
+      section: "machine",
+      value:
+        line.landing_protection.bytes === null
+          ? 0
+          : Math.round((line.landing_protection.bytes / GIB) * 10) / 10,
+      unit: "GiB",
+      text: protectionText(line.landing_protection),
+      // Raised with no landing checking, it keeps room from every lower rank (nts #1351).
+      ...(line.landing_protection.stale
+        ? {
+            state: "red" as const,
+            why: "raised while the landing service checks nothing: every line keeps it from lower ranks",
+          }
+        : line.landing_protection.bytes === null
+          ? { state: "amber" as const, why: line.landing_protection.unread ?? "unread" }
+          : {}),
     },
     {
       id: "disk",

@@ -88,7 +88,7 @@ test("NTS health retains project thresholds, unknown ages, and unsupported forma
   );
 });
 
-test("the Machine page reads the machine line: started jobs, then who waits; version 1 and the old ledger fail by name", async () => {
+test("the Machine page reads the machine line: started jobs, then who waits, the landing's protection; versions 1 and 2 and the old ledger fail by name", async () => {
   const { readLineStatus } = await import("./machine.ts");
   const memory = sampleReports().Machine.tables.find((table) => table.id === "memory-line")!;
   assert.deepEqual(
@@ -98,12 +98,20 @@ test("the Machine page reads the machine line: started jobs, then who waits; ver
       ["waiting, 1 of 1", "landing", ""],
     ],
   );
-  assert.match(memory.title ?? "", /1 started · 1\.0 GiB to come · 1 waiting/);
-  const line = { version: 1, kind: "memory", machine: { total_bytes: 1, available_bytes: 1 } };
-  assert.throws(
-    () => readLineStatus({ ...line, line: [], started: [], oom_retries: [] }),
-    /does not read as the machine line/,
+  assert.match(
+    memory.title ?? "",
+    /1 started · 1\.0 GiB to come · 1 waiting · landing kept 4\.0 GiB \(none checking: stale\)/,
   );
+  const protection = sampleReports().Machine.gauges.find(
+    (gauge) => gauge.id === "memory.landing-protection",
+  )!;
+  assert.equal(gaugeState(protection), "red", "a protection raised with nothing checking is red");
+  const line = { kind: "memory", machine: { total_bytes: 1, available_bytes: 1 } };
+  for (const version of [1, 2])
+    assert.throws(
+      () => readLineStatus({ ...line, version, line: [], started: [], oom_retries: [] }),
+      /does not read as the machine line/,
+    );
   assert.throws(
     () =>
       readLineStatus({
