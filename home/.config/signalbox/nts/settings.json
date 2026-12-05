@@ -1,6 +1,7 @@
 {
   "workerSlots": 5,
   "maxRounds": 4,
+  "regressionFixes": 2,
   "roles": {
     "coordinator": {
       "pick": "first",
