@@ -49,24 +49,36 @@ export function pinnedNode(cwd: string, resolve: (cwd: string) => Promise<string
   return node;
 }
 
-/** Runs `node <args>` in `cwd` on the repository's pinned Node. A nonzero exit is a result, not an exception. */
+/**
+ * Runs `node <args>` in `cwd` on the repository's pinned Node. A nonzero exit is a result,
+ * not an exception; a run stopped at its time bound fails, saying so.
+ */
 export async function runNts(
   cwd: string,
   args: readonly string[],
   options: { readonly signal?: AbortSignal; readonly timeout?: number } = {},
 ): Promise<CommandResult> {
   const node = await pinnedNode(cwd);
+  const timeout = options.timeout ?? 60_000;
   return new Promise((resolve, reject) => {
     execFile(
       node,
       [...args],
       {
         cwd,
-        timeout: options.timeout ?? 60_000,
+        timeout,
         maxBuffer: 16 * 1024 * 1024,
         ...(options.signal ? { signal: options.signal } : {}),
       },
       (error, stdout, stderr) => {
+        // Stopped by its bound, not by its caller: execFile's own words ("Command failed")
+        // would hide that it ran out of time, which a fault's reader needs to know.
+        if (error?.killed && !options.signal?.aborted)
+          return reject(
+            new Error(
+              `node ${args.join(" ")} did not finish within ${timeout / 1000} s and was stopped`,
+            ),
+          );
         if (error && typeof (error as NodeJS.ErrnoException).code !== "number")
           return reject(error);
         resolve({

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pinnedNode } from "./commands.ts";
+import { pinnedNode, runNts } from "./commands.ts";
 
 test("the pinned Node is the directory's, kept while its pin reads the same, and asked again when it changes", async (t) => {
   const repo = await mkdtemp(join(tmpdir(), "nts-pinned-node-"));
@@ -35,4 +35,24 @@ test("a pin asdf cannot serve fails, named, and is asked again next time", async
   await assert.rejects(pinnedNode(repo, failing), /99\.0\.0 is not installed/);
   await assert.rejects(pinnedNode(repo, failing), /not installed/);
   assert.equal(calls, 2, "a failure is not kept");
+});
+
+test("a run stopped at its time bound fails saying so; a nonzero exit is still a result", async (t) => {
+  const repo = await mkdtemp(join(tmpdir(), "nts-run-bound-"));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  // This test's own Node stands in for the pin.
+  await pinnedNode(repo, async () => process.execPath);
+  await assert.rejects(
+    runNts(repo, ["-e", "setTimeout(() => {}, 30_000)"], { timeout: 300 }),
+    /^Error: node -e setTimeout\(\(\) => \{\}, 30_000\) did not finish within 0\.3 s and was stopped$/,
+  );
+  const exited = await runNts(repo, ["-e", "process.exit(3)"], { timeout: 30_000 });
+  assert.equal(exited.code, 3);
+  const caller = new AbortController();
+  const running = runNts(repo, ["-e", "setTimeout(() => {}, 30_000)"], {
+    signal: caller.signal,
+    timeout: 30_000,
+  });
+  caller.abort();
+  await assert.rejects(running, { name: "AbortError" }, "a caller's stop is not a time bound");
 });
