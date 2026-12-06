@@ -1,4 +1,8 @@
 {
-  "arch-desktop": ["nts"],
-  "arch-laptop": ["nable"]
+  "arch-desktop": [
+    "nts"
+  ],
+  "arch-laptop": [
+    "zync"
+  ]
 }
