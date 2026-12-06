@@ -23,7 +23,12 @@ export function landingEvents(status: LandingStatus | undefined): Wakeup[] {
 export function culpritEvents(status: FullCheckStatus | undefined): Wakeup[] {
   return (status?.culprits ?? []).map((culprit) => ({
     id: `culprit/${culprit.commit}/${culprit.part}/${culprit.revert ?? "open"}`,
-    text: `Full check ${culprit.part} red: culprit ${culprit.commit.slice(0, 12)} (${culprit.steps.join(", ")})${culprit.revert ? `, reverted as ${culprit.revert.slice(0, 12)}` : ""}. Logs: ${culprit.run}`,
+    text:
+      `Full check ${culprit.part} red: culprit ${culprit.commit.slice(0, 12)} (${culprit.steps.join(", ")})${culprit.revert ? `, reverted as ${culprit.revert.slice(0, 12)}` : ""}. Logs: ${culprit.run}` +
+      // The task whose landing it was builds it again by itself (task-parts.ts, verification).
+      (culprit.revert
+        ? ". Once the revert is on main, the task that landed the culprit goes back to build by itself, in a fresh tree: do not assign its issue again."
+        : ""),
   }));
 }
 

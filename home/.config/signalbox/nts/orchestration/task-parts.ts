@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { latestValue, mapReadable } from "signalbox/core";
 import type { Capability, Readable } from "signalbox/core";
-import type { TaskParts } from "@signalbox/kit/orchestration/task-parts";
+import type { Landed, TaskParts } from "@signalbox/kit/orchestration/task-parts";
 import type { LandingStatus } from "../status/landing.ts";
 import type { FullCheckStatus } from "../status/full-check.ts";
 import { landingFor, landingStatus, poolStatus, runNts, treeForIssue } from "../status/commands.ts";
@@ -125,6 +125,65 @@ export async function detach(
   throw failed(`pool.ts detach ${branch}`, result);
 }
 
+/** git revert's message line naming the commit it reverts, which the full check's reverts keep. */
+const REVERTS = /^This reverts commit ([0-9a-f]{40})\b/gm;
+
+/**
+ * What took a landed change back off main, or undefined: a commit on main after it that
+ * reverts one of its commits, and stands (it is not reverted in turn: a revert reverted
+ * back puts the change on main again). The words tell the worker which, why, and how to
+ * bring the change back.
+ */
+export async function revertedOnMain(
+  root: string,
+  landed: Landed,
+  main: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const git = async (args: string[]) =>
+    (
+      await run("git", ["--no-optional-locks", ...args], {
+        cwd: root,
+        timeout: 30_000,
+        maxBuffer: 64 * 1024 * 1024,
+        signal,
+      })
+    ).stdout;
+  const own = landed.base
+    ? (await git(["rev-list", `${landed.base}..${landed.tip}`])).split("\n").filter(Boolean)
+    : [landed.tip];
+  // Each reverted commit, and the commits on main after the change that revert it.
+  const reverts = new Map<string, { commit: string; message: string }[]>();
+  const log = await git([
+    "log",
+    "--format=%H%x00%B%x1e",
+    "--fixed-strings",
+    "--grep=This reverts commit ",
+    `${landed.tip}..${main}`,
+  ]);
+  for (const entry of log.split("\x1e")) {
+    const [commit, message] = entry.replace(/^\n/, "").split("\0");
+    if (!commit || message === undefined) continue;
+    for (const [, reverted] of message.matchAll(REVERTS))
+      reverts.set(reverted!, [...(reverts.get(reverted!) ?? []), { commit, message }]);
+  }
+  const standing = (commit: string): { commit: string; message: string } | undefined =>
+    (reverts.get(commit) ?? []).find((revert) => !standing(revert.commit));
+  for (const commit of own) {
+    const revert = standing(commit);
+    if (!revert) continue;
+    const range = landed.base
+      ? `${landed.base.slice(0, 12)}..${landed.tip.slice(0, 12)}`
+      : landed.tip.slice(0, 12);
+    return [
+      `${revert.commit.slice(0, 12)} on main reverts ${commit.slice(0, 12)}, from this task's landing (${range}). Its message:`,
+      revert.message.trim(),
+      `To bring the change back onto your branch: git revert --no-edit ${revert.commit.slice(0, 12)}.`,
+    ].join("\n");
+  }
+  return undefined;
+}
+
 export function ntsTaskParts(options: {
   readonly root: string;
   readonly landing: Capability<Readable<LandingStatus>>;
@@ -167,6 +226,9 @@ export function ntsTaskParts(options: {
             message: answer.message,
             at: Date.parse(answer.at),
             run: answer.run,
+            ...(answer.state === "landed" && answer.tip
+              ? { landed: { base: answer.base, tip: answer.tip } }
+              : {}),
           })),
         })),
       async pending(commit, signal) {
@@ -188,22 +250,28 @@ export function ntsTaskParts(options: {
         if (withdrawn.code !== 0) throw failed(`check.ts withdraw ${commit}`, withdrawn);
       },
     },
-    // A landed change is done once the full check's verified contains it.
+    // A landed change is done once the full check's verified contains it, and undone once
+    // main reverts one of its commits: the full check reverts the first red commit it finds
+    // (AGENTS.md, Landing), and the task builds it again. The tasks wake on main's moves too.
     verification: {
-      requires: [options.fullCheck],
+      requires: [options.fullCheck, options.landing],
       watched: (get) => mapReadable(get(options.fullCheck), (status) => status.verified.commit),
-      async check(get, landed) {
+      async check(get, landed, signal) {
+        const main = latestValue(get(options.landing))?.main.commit;
+        if (!main) return "Waiting for the landing status";
+        const undone = await revertedOnMain(root, landed, main, signal);
+        if (undone) return { undone };
         const verified = latestValue(get(options.fullCheck))?.verified.commit;
         if (!verified) return "Waiting for the full check to verify the landing";
         const contained = await run(
           "git",
-          ["--no-optional-locks", "merge-base", "--is-ancestor", landed, verified],
-          { cwd: root, timeout: 30_000 },
+          ["--no-optional-locks", "merge-base", "--is-ancestor", landed.tip, verified],
+          { cwd: root, timeout: 30_000, signal },
         ).then(
           () => true,
           () => false,
         );
-        return contained || `Waiting for verified to reach ${landed.slice(0, 12)}`;
+        return contained || `Waiting for verified to reach ${landed.tip.slice(0, 12)}`;
       },
     },
     briefs: {

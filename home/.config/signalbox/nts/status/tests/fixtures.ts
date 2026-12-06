@@ -269,6 +269,8 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
           at: iso(0.5),
           message: "Sample accepted commit landed and verified",
           run: "sample/run",
+          base: null,
+          tip: previous,
           wall_s: 540,
           estimate_s: 500,
           landing: ["build", "regression"],

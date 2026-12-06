@@ -22,6 +22,9 @@ interface Answer {
   readonly branch: string | null;
   readonly issue: number | null;
   readonly run: string | null;
+  /** A landed change on main: the commits after `base` up to `tip`. */
+  readonly base: string | null;
+  readonly tip: string | null;
   readonly wall_s: number | null;
   readonly estimate_s: number | null;
   readonly landing: readonly string[];

@@ -87,6 +87,7 @@ export function workerResumeBrief(task: {
   issue: Issue;
   branch: string;
   tree: string;
+  fresh: boolean;
   phase: string;
   design: string;
   commit: string | null;
@@ -94,7 +95,9 @@ export function workerResumeBrief(task: {
 }): string {
   return [
     `Assignment ${task.assignment}: issue #${task.issue.number}, ${task.issue.title}`,
-    `You replace a worker whose session ended. Your tree: ${task.tree} (branch ${task.branch}); its files and commits are the previous worker's work, kept as they were.`,
+    task.fresh
+      ? `You build this task's change again: it landed, and was then reverted on main (the instruction below says by which commit and why). Your tree: ${task.tree} (branch ${task.branch}), fresh from main, without the change; its commits are still in the repository.`
+      : `You replace a worker whose session ended. Your tree: ${task.tree} (branch ${task.branch}); its files and commits are the previous worker's work, kept as they were.`,
     `Where the task stands: ${task.phase}.`,
     task.design ? `The design it sent:\n${task.design}` : "No design was sent yet.",
     task.commit ? `Its last reported commit: ${task.commit}.` : "",

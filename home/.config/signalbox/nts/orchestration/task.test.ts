@@ -72,6 +72,7 @@ test("a task goes from tree to verified through design approval, review and land
   await git(directory, "init", "-b", "main", root);
   await git(root, "add", ".");
   await git(root, "commit", "-m", "initial");
+  const initial = (await git(root, "rev-parse", "HEAD")).stdout.trim();
   process.env.STAND_IN_QUEUE = join(directory, "queue.json");
 
   const messages: { to: string; text: string }[] = [];
@@ -517,6 +518,9 @@ test("a task goes from tree to verified through design approval, review and land
           branch: "900",
           issue: 900,
           run: "/logs",
+          // A landed change's commits on main: here the task's commit alone, as main's new tip.
+          base: state === "landed" ? initial : null,
+          tip: state === "landed" ? commit : null,
           wall_s: 1,
           estimate_s: 1,
           landing: [],
