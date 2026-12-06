@@ -14,29 +14,19 @@
       ]
     },
     "worker": {
-      "pick": "coordinator",
+      "pick": "spread",
       "models": [
         {
           "harness": "codex",
-          "effort": "high"
-        },
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5",
           "effort": "high"
         }
       ]
     },
     "reviewer": {
-      "pick": "first",
+      "pick": "spread",
       "models": [
         {
           "harness": "codex",
-          "effort": "high"
-        },
-        {
-          "harness": "claude",
-          "model": "claude-opus-5-5",
           "effort": "high"
         }
       ]
