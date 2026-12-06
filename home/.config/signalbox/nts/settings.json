@@ -45,7 +45,7 @@
   "shares": [
     {
       "name": "foundations",
-      "share": 80,
+      "share": 100,
       "areas": [],
       "streams": [
         468
@@ -69,7 +69,7 @@
     },
     {
       "name": "tooling",
-      "share": 20,
+      "share": 0,
       "areas": [
         "tooling",
         "docs"
