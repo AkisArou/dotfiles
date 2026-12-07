@@ -12,20 +12,24 @@ import {
 import type { TuiApp, TuiPage } from "@signalbox/kit/tui/pages";
 import { useProject } from "../shared/use-project.ts";
 import type { Project } from "../shared/use-project.ts";
-import { cellText, tableRows } from "../status/model.ts";
+import { cellText, rowIssue, tableRows } from "../status/model.ts";
 import type { NtsPage } from "../status/model.ts";
 import { Attention } from "./attention.tsx";
 import { NtsContent } from "./nts.tsx";
 
-/** A status page: its tables' rows to step through, and the page with the selected one. */
+/** A status page: its tables' rows to step through (t opens the task a row names), and the page with the selected one. */
 const status = (name: NtsPage | "Health"): TuiPage<Project> => ({
   name,
   kind: "document",
   rows: (project) =>
-    tableRows(name === "Health" ? project.nts.health : project.nts.page(name)).map((item) => ({
-      id: item.id,
-      line: `${item.table.title} · ${item.table.columns.map((column) => cellText(item.row[column.key])).join(" · ")}`,
-    })),
+    tableRows(name === "Health" ? project.nts.health : project.nts.page(name)).map((item) => {
+      const issue = rowIssue(item.table, item.row);
+      return {
+        id: item.id,
+        line: `${item.table.title} · ${item.table.columns.map((column) => cellText(item.row[column.key])).join(" · ")}`,
+        ...(issue ? { issue } : {}),
+      };
+    }),
   render: (project, view) => (
     <NtsContent
       project={project}

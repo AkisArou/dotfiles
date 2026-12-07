@@ -151,6 +151,14 @@ export function sourcesOf(report: Report): Source[] {
 export function cellText(cell: TableCell | undefined): string {
   return cell === undefined ? "" : typeof cell === "object" ? cell.text : String(cell);
 }
+/** The issue a row is about: its first cell that names one, in its table's column order. */
+export function rowIssue(table: Table, row: TableRow): number | undefined {
+  for (const column of table.columns) {
+    const cell = row[column.key];
+    if (typeof cell === "object" && cell.issue) return cell.issue;
+  }
+  return undefined;
+}
 export function gaugeState(gauge: Gauge): "ok" | "amber" | "red" {
   if (gauge.state) return gauge.state;
   const crossed = (limit: number | undefined) =>

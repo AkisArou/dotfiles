@@ -13,7 +13,7 @@
     "dev": "node ../sbn.ts sdk && node server.ts",
     "tui": "node ../sbn.ts sdk && node scripts/tui.ts",
     "check": "node ../sbn.ts sdk && tsc -p tsconfig.json && tsc -p tsconfig.tui.json",
-    "test": "node ../sbn.ts sdk && node --test host/*.test.ts status/*.test.ts orchestration/*.test.ts",
+    "test": "node ../sbn.ts sdk && node --test host/*.test.ts status/*.test.ts orchestration/*.test.ts && node scripts/tui.ts --test",
     "test:tui": "node ../sbn.ts sdk && node scripts/tui.ts --test",
     "doctor": "node ../sbn.ts sdk && node scripts/doctor.ts",
     "format": "prettier --write .",

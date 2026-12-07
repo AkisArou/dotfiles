@@ -8,7 +8,7 @@ import { createClient } from "signalbox/client";
 import { SignalboxProvider } from "signalbox/client/react";
 import { TerminalApp } from "@signalbox/kit/tui/app";
 import { app } from "./project.tsx";
-import type { Overview, Agent } from "@signalbox/kit/shared/protocol";
+import type { Overview, Agent, SettingsView } from "@signalbox/kit/shared/protocol";
 import { colors } from "@signalbox/kit/tui/theme";
 import { TerminalTheme } from "@signalbox/kit/tui/selection";
 import { ntsPages, ntsSources } from "../status/model.ts";
@@ -19,17 +19,19 @@ import type { Reading } from "../status/model.ts";
 const opusHigh = {
   id: "claude/claude-opus-5-5/high",
   label: "Opus 5.5 · high",
-  harness: "claude",
+  harness: "claude" as const,
   model: "claude-opus-5-5",
   effort: "high",
 };
 const codexHigh = {
   id: "codex/configured/high",
   label: "Codex (configured model) · high",
-  harness: "codex",
+  harness: "codex" as const,
   effort: "high",
 };
-const settingsView = (paused: { reason: string } | null) => ({
+// The host's settings view as it is now: typed, so a field the protocol adds fails the
+// typecheck here rather than the render.
+const settingsView = (paused: { reason: string } | null): SettingsView => ({
   path: "/apps/nts/settings.json",
   version: "v1",
   error: null,
@@ -40,9 +42,11 @@ const settingsView = (paused: { reason: string } | null) => ({
     worker: { pick: "coordinator", models: [opusHigh] },
     reviewer: { pick: "first", models: [opusHigh] },
   },
+  shares: null,
   paused,
   unavailable: {},
   next: [],
+  regressionFixes: { limit: 0, held: [], fixes: [] },
   catalog: [opusHigh, codexHigh],
 });
 
@@ -576,6 +580,16 @@ test("Vim motions follow the focused pane, preserve selections and keep one live
     assert.equal((setup.captureCharFrame().match(/Landing/g) ?? []).length, 1, "one Landing tab");
     await keys("y", "n", "l", "s", "c");
     assert.equal(calls.length, 0, "live Landing never invokes workflow actions");
+    await keys("g", "g", "t");
+    assert.match(setup.captureCharFrame(), /This row names no task/);
+    await keys("G", "t");
+    assert.match(
+      setup.captureCharFrame(),
+      /#10[13] · Escape or t closes/,
+      "t opens the task a landing row names",
+    );
+    await keys("t");
+    assert.doesNotMatch(setup.captureCharFrame(), /Escape or t closes/, "t closes it again");
     await act(async () => {
       updateLanding({
         status: "error",
