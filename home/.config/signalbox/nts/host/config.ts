@@ -7,7 +7,7 @@ import { projectHost } from "@signalbox/kit/host/app";
 import { discoverTerminals } from "@signalbox/kit/host/discovery";
 import type { NtsConfig } from "../config.ts";
 import { ntsObservations } from "../status/host.ts";
-import { gitHub as repository, openIssues } from "@signalbox/kit/project/github-tasks";
+import { gitHub as repository, openIssues, readIssue } from "@signalbox/kit/project/github-tasks";
 import { projectIssues } from "./tasks.ts";
 import { ntsOrchestration } from "../orchestration/index.ts";
 import { gitHub } from "../orchestration/github.ts";
@@ -39,6 +39,8 @@ export function createNtsProject(
         });
         return projectIssues(listed, text);
       },
+      // A landed task's issue, closed on GitHub, for its popup in the Landing tab.
+      one: (number, signal) => readIssue(issuesOn, number, signal),
     },
     plan,
     // What each label means, from the project's own vocabulary file.

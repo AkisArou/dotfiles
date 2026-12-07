@@ -476,7 +476,33 @@ test("Vim motions follow the focused pane, preserve selections and keep one live
             }),
           );
         }
-        if (request.type === "call") {
+        // A closed task's issue, read for its popup: a read, not a workflow action.
+        if (request.type === "call" && request.ref === "project.issues.read") {
+          const { issue } = request.input as { issue: number };
+          queueMicrotask(() =>
+            handlers.message({
+              id: request.id,
+              result: {
+                id: `#${issue}`,
+                number: issue,
+                title: "Sample landed task",
+                body: "",
+                url: `https://github.com/AkisArou/nts/issues/${issue}`,
+                area: "tooling",
+                stream: "Issues",
+                streamNumber: null,
+                group: "",
+                labels: ["task"],
+                state: "closed",
+                assignees: [],
+                owner: null,
+                blockedBy: [],
+                parent: null,
+                progress: null,
+              },
+            }),
+          );
+        } else if (request.type === "call") {
           calls.push(request.ref!);
           queueMicrotask(() => handlers.message({ id: request.id, result: { accepted: true } }));
         }
@@ -587,6 +613,12 @@ test("Vim motions follow the focused pane, preserve selections and keep one live
       setup.captureCharFrame(),
       /#10[13] · Escape or t closes/,
       "t opens the task a landing row names",
+    );
+    await setup.renderOnce();
+    assert.match(
+      setup.captureCharFrame(),
+      /#10[13] Sample landed task[\s\S]*● closed/,
+      "a task whose issue closed shows it, read from the tracker",
     );
     await keys("t");
     assert.doesNotMatch(setup.captureCharFrame(), /Escape or t closes/, "t closes it again");
