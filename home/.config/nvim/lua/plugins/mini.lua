@@ -2,8 +2,14 @@ require("mini.cursorword").setup()
 
 require("mini.surround").setup()
 
+-- Don't auto-pair quotes next to identifier characters or after a backslash.
+local quote_neigh_pattern = "^[^%w_$\\][^%w_$]$"
+
 require("mini.pairs").setup({
   mappings = {
+    ['"'] = { neigh_pattern = quote_neigh_pattern },
+    ["'"] = { neigh_pattern = quote_neigh_pattern },
+    ["`"] = { neigh_pattern = quote_neigh_pattern },
     ["<"] = { action = "open", pair = "<>", neigh_pattern = ".[%(]", register = { cr = false } },
   },
 })
