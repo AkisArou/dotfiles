@@ -6,8 +6,8 @@ local themes = {
     bg = "#18191A",
     lualine_fg = "#AEAFAD",
     color_overrides = {
-      vscBack = "#18191A",
-      vscOrange = "#C48081",
+      d_black_10 = "#18191A",
+      d_orange_10 = "#C48081",
     },
     group_overrides = {
       Visual = { bg = "#313131" },
