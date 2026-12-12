@@ -128,6 +128,17 @@ test("the Machine page reads the machine line: started jobs, then who waits, the
   );
 });
 
+test("the pool table says a count the fast pool status did not read is not read, not zero", () => {
+  const pool = sampleReports().Machine.tables.find((table) => table.id === "pool")!;
+  assert.deepEqual(
+    pool.rows.map((row) => [cellText(row.tree), cellText(row.uncommitted), cellText(row.target)]),
+    [
+      ["1", "not read", ""],
+      ["2", "0", "2 GB"],
+    ],
+  );
+});
+
 test("a landing answer says when it ran: start to end, with the date only when not today", async () => {
   const { ranAt } = await import("../status/landing.ts");
   const end = new Date(2026, 10, 17, 10, 42).getTime();

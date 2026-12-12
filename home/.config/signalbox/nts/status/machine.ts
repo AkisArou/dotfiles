@@ -14,7 +14,10 @@ const ago = (seconds: number) =>
 
 /**
  * What `pool.ts status --json` prints (`version: 1`, or 2 from #884, which adds a held or
- * landed tree's worker presence; this application does not read it yet).
+ * landed tree's worker presence; this application does not read it yet). Version 3
+ * (#1523) is the fast default: it reads neither target sizes nor the Git status of a tree
+ * whose branch or worker record already decides its state, and reports those as null
+ * ("not read"); `--details` still prints the full version 2.
  */
 export interface PoolStatus {
   readonly pool: string;
@@ -32,7 +35,8 @@ export interface PoolStatus {
     readonly task: string | null;
     readonly ahead: number;
     readonly behind: number;
-    readonly uncommitted: number;
+    /** Version 3: null when the tree's Git status was not read. */
+    readonly uncommitted: number | null;
     readonly idle_ms: number | null;
     readonly target_bytes: number | null;
     /** Version 2, held and landed trees: whether a worker is present in the tree. */
@@ -278,7 +282,12 @@ function poolTable(status: PoolStatus): Table {
       task: tree.task ?? "",
       ahead: tree.ahead,
       behind: tree.behind,
-      uncommitted: tree.uncommitted ? { text: String(tree.uncommitted), color: "yellow" } : 0,
+      uncommitted:
+        tree.uncommitted === null
+          ? { text: "not read", color: "gray" }
+          : tree.uncommitted
+            ? { text: String(tree.uncommitted), color: "yellow" }
+            : 0,
       idle: tree.idle_ms === null ? "" : ago(tree.idle_ms / 1000),
       target: gb(tree.target_bytes),
     })),

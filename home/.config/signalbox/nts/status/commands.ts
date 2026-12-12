@@ -103,8 +103,10 @@ export const poolStatus = async (root: string, signal?: AbortSignal) =>
     await json(root, ["tooling/landing/pool.ts", "status", "--json"], signal),
     "pool",
     // Version 2 (#884) adds held and landed trees' worker presence; their other
-    // fields, which this application reads, are unchanged.
-    [1, 2],
+    // fields, which this application reads, are unchanged. Version 3 (#1523) leaves
+    // uncommitted and target_bytes null where it did not read them; task lookup and
+    // detach read only tree, branch, task and state, which it always fills.
+    [1, 2, 3],
   );
 export const landingStatus = async (root: string, signal?: AbortSignal) =>
   checked<LandingStatus>(

@@ -181,9 +181,10 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
         task: "101-separators",
         ahead: 1,
         behind: 0,
-        uncommitted: 0,
+        // Version 3 reads no held tree's Git status or target size.
+        uncommitted: null,
         idle_ms: 0,
-        target_bytes: 3e9,
+        target_bytes: null,
       },
       {
         name: "2",
