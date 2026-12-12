@@ -19,6 +19,11 @@
         {
           "harness": "codex",
           "effort": "high"
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "effort": "high"
         }
       ]
     },
@@ -27,6 +32,11 @@
       "models": [
         {
           "harness": "codex",
+          "effort": "high"
+        },
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
           "effort": "high"
         }
       ]
