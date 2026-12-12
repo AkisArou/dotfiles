@@ -44,15 +44,18 @@ export interface PoolStatus {
 
 const nullable = z.number().nullable();
 /**
- * What `admit.ts --status --json` prints (kind "memory", version 3): the machine line,
- * who waits in it, in its order; the jobs it started,
+ * What `admit.ts --status --json` prints (kind "memory", versions 3 to 5): the machine
+ * line, who waits in it, in its order; the jobs it started,
  * each with what it holds now, its key's measured peak and the growth still to come it is
  * counted for; the last day's retries after the machine's OOM killer took a command; and
  * the landing's protection (version 3, nts #1357): the room every line keeps for it, read
  * from the landing slice's memory.low; `stale` when it is raised while nothing is checked.
+ * Version 4 adds the raised control drop-ins of an idle landing (nts #1498), and version
+ * 5 each started job's `borrowed` peaks: the keys whose peak came from another tree's
+ * history, since a key its tree never measured is forecast from the machine's others (#1473).
  */
 export const lineStatus = z.object({
-  version: z.literal(3),
+  version: z.union([z.literal(3), z.literal(4), z.literal(5)]),
   kind: z.literal("memory"),
   machine: z.object({ total_bytes: z.number(), available_bytes: z.number() }),
   line: z.array(
@@ -68,6 +71,7 @@ export const lineStatus = z.object({
       peak_bytes: nullable,
       sampled_peak_bytes: nullable,
       to_come_bytes: z.number(),
+      borrowed: z.record(z.string(), z.array(z.string())).nullable().optional(),
     }),
   ),
   oom_retries: z.array(z.unknown()),
@@ -129,7 +133,9 @@ export function lineTable(status: LineStatus, nowMs: number): Table {
         peak:
           job.peak_bytes === null
             ? { text: "unmeasured", color: "yellow" as const }
-            : gib(job.peak_bytes),
+            : job.borrowed
+              ? { text: `${gib(job.peak_bytes)} other tree`, color: "yellow" as const }
+              : gib(job.peak_bytes),
         most: job.sampled_peak_bytes === null ? "" : gib(job.sampled_peak_bytes),
         toCome: gib(job.to_come_bytes),
         since: ago((nowMs - Date.parse(job.since)) / 1000),

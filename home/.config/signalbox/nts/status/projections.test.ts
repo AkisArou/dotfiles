@@ -95,12 +95,14 @@ test("the Machine page reads the machine line: started jobs, then who waits, the
     memory.rows.map((row) => [cellText(row.state), cellText(row.rank), cellText(row.peak)]),
     [
       ["started", "agent", "unmeasured"],
+      // A peak forecast from another tree's history (version 5) says so.
+      ["started", "agent", "6.0 GiB other tree"],
       ["waiting, 1 of 1", "landing", ""],
     ],
   );
   assert.match(
     memory.title ?? "",
-    /1 started · 1\.0 GiB to come · 1 waiting · landing kept 4\.0 GiB \(none checking: stale\)/,
+    /2 started · 6\.0 GiB to come · 1 waiting · landing kept 4\.0 GiB \(none checking: stale\)/,
   );
   const protection = sampleReports().Machine.gauges.find(
     (gauge) => gauge.id === "memory.landing-protection",
