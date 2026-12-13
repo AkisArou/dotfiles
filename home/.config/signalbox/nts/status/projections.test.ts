@@ -88,7 +88,7 @@ test("NTS health retains project thresholds, unknown ages, and unsupported forma
   );
 });
 
-test("the Machine page reads the machine line: started jobs, then who waits, the landing's protection; versions 1 and 2 and the old ledger fail by name", async () => {
+test("the Machine page reads the machine line: started jobs, then who waits, the landing's protection; later versions read by shape; versions 1 and 2 and the old ledger fail by name", async () => {
   const { readLineStatus } = await import("./machine.ts");
   const memory = sampleReports().Machine.tables.find((table) => table.id === "memory-line")!;
   assert.deepEqual(
@@ -108,6 +108,29 @@ test("the Machine page reads the machine line: started jobs, then who waits, the
     (gauge) => gauge.id === "memory.landing-protection",
   )!;
   assert.equal(gaugeState(protection), "red", "a protection raised with nothing checking is red");
+  // A later version that only adds fields reads; a stale raise names its layers.
+  const v6 = readLineStatus({
+    version: 6,
+    kind: "memory",
+    machine: { total_bytes: 1, available_bytes: 1 },
+    line: [],
+    started: [],
+    oom_retries: [],
+    landing_protection: {
+      bytes: 0,
+      checking: false,
+      stale: true,
+      unread: null,
+      raised: [{ unit: "nts.slice", layer: "runtime", where: "/run/x.conf", value: "16G" }],
+      last_wake: { at: "2026-12-13T06:00:00Z" },
+    },
+    holders: { unavailable: "sample" },
+  });
+  const { lineTable } = await import("./machine.ts");
+  assert.match(
+    lineTable(v6, 0).title ?? "",
+    /landing kept none \(none checking: stale in nts\.slice runtime 16G\)/,
+  );
   const line = { kind: "memory", machine: { total_bytes: 1, available_bytes: 1 } };
   for (const version of [1, 2])
     assert.throws(

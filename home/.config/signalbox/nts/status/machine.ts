@@ -54,12 +54,17 @@ const nullable = z.number().nullable();
  * counted for; the last day's retries after the machine's OOM killer took a command; and
  * the landing's protection (version 3, nts #1357): the room every line keeps for it, read
  * from the landing slice's memory.low; `stale` when it is raised while nothing is checked.
- * Version 4 adds the raised control drop-ins of an idle landing (nts #1498), and version
- * 5 each started job's `borrowed` peaks: the keys whose peak came from another tree's
- * history, since a key its tree never measured is forecast from the machine's others (#1473).
+ * Version 4 adds the raised control drop-ins of an idle landing (nts #1498), version 5
+ * each started job's `borrowed` peaks: the keys whose peak came from another tree's
+ * history, since a key its tree never measured is forecast from the machine's others
+ * (#1473), and version 6 every `raised` protection layer in place of the drop-ins.
+ *
+ * nts bumps the version for any field added, removed or retyped, and most bumps only add.
+ * So the version is a floor (3, the first with this shape), not a list: every field this
+ * reads is checked by shape, and a change to one of them fails here by name.
  */
 export const lineStatus = z.object({
-  version: z.union([z.literal(3), z.literal(4), z.literal(5)]),
+  version: z.number().int().min(3),
   kind: z.literal("memory"),
   machine: z.object({ total_bytes: z.number(), available_bytes: z.number() }),
   line: z.array(
@@ -84,6 +89,12 @@ export const lineStatus = z.object({
     checking: z.boolean().nullable(),
     stale: z.boolean(),
     unread: z.string().nullable(),
+    /** Version 6, the landing idle: each layer still holding a nonzero MemoryLow. */
+    raised: z
+      .array(
+        z.object({ unit: z.string(), layer: z.string(), where: z.string(), value: z.string() }),
+      )
+      .optional(),
   }),
 });
 export type LineStatus = z.infer<typeof lineStatus>;
@@ -104,12 +115,24 @@ const late = (waiter: LineStatus["line"][number]) =>
   (waiter.rank === "landing" && waiter.waited_s > LANDING_WAIT_S) || waiter.waited_s > ANY_WAIT_S;
 const total = (bytes: readonly number[]) => bytes.reduce((sum, each) => sum + each, 0);
 
+/** The layers still raised for an idle landing: `nts.slice runtime 16G`. */
+function raisedText(protection: LineStatus["landing_protection"]): string {
+  return (protection.raised ?? [])
+    .map((layer) => `${layer.unit} ${layer.layer} ${layer.value}`)
+    .join(", ");
+}
 /** The landing's protection, compact: `landing kept 16.4 GiB (checking)`. */
 function protectionText(protection: LineStatus["landing_protection"]): string {
   if (protection.bytes === null) return "landing protection unread";
+  const kept = protection.bytes ? gib(protection.bytes) : "none";
+  // Version 6 names a stale raise in any layer, even one the kernel reads as zero.
+  if (protection.stale) {
+    const raised = raisedText(protection);
+    return `landing kept ${kept} (none checking: stale${raised ? ` in ${raised}` : ""})`;
+  }
   if (!protection.bytes)
     return `landing kept none${protection.checking ? " (checking, unprotected)" : ""}`;
-  return `landing kept ${gib(protection.bytes)}${protection.stale ? " (none checking: stale)" : protection.checking ? " (checking)" : ""}`;
+  return `landing kept ${kept}${protection.checking ? " (checking)" : ""}`;
 }
 /** The machine line as a table: the jobs it started, then who waits, in its order. */
 export function lineTable(status: LineStatus, nowMs: number): Table {
@@ -223,7 +246,7 @@ export function machineGauges(
       ...(line.landing_protection.stale
         ? {
             state: "red" as const,
-            why: "raised while the landing service checks nothing: every line keeps it from lower ranks",
+            why: `raised while the landing service checks nothing: every line keeps it from lower ranks${raisedText(line.landing_protection) ? ` (${raisedText(line.landing_protection)})` : ""}`,
           }
         : line.landing_protection.bytes === null
           ? { state: "amber" as const, why: line.landing_protection.unread ?? "unread" }
