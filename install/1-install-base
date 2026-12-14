@@ -152,6 +152,7 @@ packages=(
   "xdg-desktop-portal-gtk"
   "xdg-user-dirs"
   "xdg-utils"
+  "zig"
   "zinit-git"
   "zram-generator"
   "zsh"
