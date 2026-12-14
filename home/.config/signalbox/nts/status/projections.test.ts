@@ -223,6 +223,12 @@ test("each page says where its results come from: the commit, how far behind mai
   const [census, records, wide] = sourcesOf(reports.Conformance);
   assert.equal(census!.what, "Census (last green wide run)");
   assert.match(census!.note ?? "", /^Newer wide run b{12} .*: red, census not shown$/);
+  // From nts #1592 the census can come from a red wide run whose census passed: it says so.
+  const red = sampleReports(now, { censusVerdict: "red" });
+  assert.equal(
+    sourcesOf(red.Conformance)[0]!.what,
+    "Census (newest wide run with a passing census, the run red)",
+  );
   assert.match(records!.what, /^Core check/);
   assert.match(wide!.what, /^Wide check/);
   assert.equal(sourceLine(records!, now).color, undefined, "three hours is not late for the core");

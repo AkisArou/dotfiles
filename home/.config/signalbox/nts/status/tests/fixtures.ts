@@ -6,7 +6,10 @@ import { machineReport, readLineStatus } from "../machine.ts";
 import { landingReport } from "../landing.ts";
 import type { NtsPage, Report } from "../model.ts";
 
-export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
+export function sampleReports(
+  now = Date.now(),
+  options: { readonly censusVerdict?: "green" | "red" } = {},
+): Record<NtsPage, Report> {
   const iso = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
   const commit = "a".repeat(40),
     previous = "b".repeat(40),
@@ -86,6 +89,7 @@ export function sampleReports(now = Date.now()): Record<NtsPage, Report> {
       run: "sample-wide-run",
       commit: censusCommit,
       at: iso(4),
+      ...(options.censusVerdict ? { verdict: options.censusVerdict } : {}),
       unmeasured: { "test/intl402": 20 },
       backends: byBackend(() => ({
         ...census,

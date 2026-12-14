@@ -88,11 +88,17 @@ export interface ConformanceSummary {
       }
     >
   >;
-  /** The whole test262 suite, from the census reports of the full check's last green wide run; absent before one kept a report. */
+  /**
+   * The whole test262 suite, from the census reports of the newest wide run whose census
+   * steps passed (nts #1592; before it, the last green wide run); absent before one kept
+   * a report.
+   */
   readonly census?: {
     readonly run: string;
     readonly commit: string;
     readonly at: string;
+    /** That wide run's own verdict (#1592): a red run's census can still have passed. */
+    readonly verdict?: "green" | "red";
     readonly backends: Readonly<
       Partial<
         Record<
@@ -505,11 +511,17 @@ export interface ConformanceContext {
 }
 
 /**
- * The census: the full check's last green wide run, since a red run's census is not
- * kept as the suite's numbers. The wide steps run on `verified` a few times a day, so
- * two days is late and a week very late; a newer wide run that was not green is said
- * beside it.
+ * The census: the newest wide run whose test262 census steps passed, whatever its other
+ * steps did (nts #1592), with that run's own verdict; before #1592, which names no
+ * verdict, the last green wide run. The wide steps run on `verified` a few times a day,
+ * so two days is late and a week very late; a newer wide run whose census is not shown
+ * is said beside it.
  */
+function censusLabel(census: NonNullable<ConformanceSummary["census"]>): string {
+  return census.verdict === undefined
+    ? "last green wide run"
+    : `newest wide run with a passing census, the run ${census.verdict}`;
+}
 function censusSource(
   census: NonNullable<ConformanceSummary["census"]>,
   context: ConformanceContext,
@@ -521,7 +533,7 @@ function censusSource(
       ? `Newer wide run ${short(wide.commit)} ${moment(Date.parse(wide.at), now)}: ${wide.verdict}, census not shown`
       : context.problem;
   return {
-    what: "Census (last green wide run)",
+    what: `Census (${censusLabel(census)})`,
     commit: census.commit,
     ...(context.censusBehind ? { behind: context.censusBehind } : {}),
     at: Date.parse(census.at),
@@ -817,7 +829,7 @@ export function conformanceGauges(
       unit: "days",
       text: `${ago(age)} (${short(census.commit)})`,
       limits: { amber: 2, red: 7 },
-      why: censusSource(census, context, now).note ?? "last green wide run",
+      why: censusSource(census, context, now).note ?? censusLabel(census),
     });
   }
   const core = context.core;
