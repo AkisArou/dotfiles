@@ -1,0 +1,35 @@
+{
+  "workerSlots": 1,
+  "maxRounds": 4,
+  "roles": {
+    "coordinator": {
+      "pick": "first",
+      "models": [
+        {
+          "harness": "codex",
+          "effort": "high"
+        }
+      ]
+    },
+    "worker": {
+      "pick": "first",
+      "models": [
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "effort": "high"
+        }
+      ]
+    },
+    "reviewer": {
+      "pick": "first",
+      "models": [
+        {
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "effort": "high"
+        }
+      ]
+    }
+  }
+}

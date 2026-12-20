@@ -3,6 +3,7 @@
     "nts"
   ],
   "arch-laptop": [
+    "c-interop",
     "zync"
   ]
 }

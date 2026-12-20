@@ -1,0 +1,16 @@
+{
+  "name": "c-interop",
+  "title": "c-interop",
+  "roots": [
+    "~/Projects/c-interop",
+    "~/.cache/c-interop-trees"
+  ],
+  "apiPort": 4341,
+  "coordinator": true,
+  "remote": "origin",
+  "branch": "main",
+  "tasks": {
+    "github": "AkisArou/c-interop"
+  },
+  "check": "/home/akisarou/Projects/c-interop/.venv/bin/python gate.py --cc clang"
+}
