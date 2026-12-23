@@ -78,11 +78,6 @@ sudo systemctl enable --now docker.socket
 docker context use default
 docker compose version
 
-print_info "Configuring NodeJS..."
-corepack enable pnpm
-corepack enable yarn
-asdf reshim nodejs
-
 print_info "Cloning the signalbox SDK..."
 # A private repository: it clones once this machine's SSH key is on GitHub (ssh-gen).
 if [ ! -d "$HOME/Projects/signalbox" ]; then

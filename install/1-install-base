@@ -195,6 +195,9 @@ cargo install --git https://github.com/yuys13/zshcs.git
 # Source builds
 ~/dotfiles/src/neovim/build
 
+# Various
+curl -fsSL https://get.pnpm.io | sh -
+
 # Install custom issue (login prompt)
 echo ""
 print_info "Installing login screen..."
