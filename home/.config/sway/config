@@ -37,6 +37,10 @@ output "eDP-1" {
   scale 1.6
 }
 
+output "China Star Optoelectronics Technology Co., Ltd MND508ZB1-1 Unknown" {
+  scale 1.8
+}
+
 #
 ### Idle configuration
 #
