@@ -6,6 +6,7 @@
   "include": ["~/.config/waybar/theme.jsonc"],
   "modules-left": [
     "sway/workspaces",
+    "sway/mode",
     "sway/scratchpad",
     "custom/media",
     "sway/window",
