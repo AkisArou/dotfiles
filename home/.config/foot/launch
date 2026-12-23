@@ -19,7 +19,7 @@ REMOTE_HOST=${FOOT_REMOTE_HOST:-}
 unset FOOT_REMOTE_HOST
 typeset -a BORDER_OPTIONS LOCAL_ADDRESSES
 BORDER_COLOR=
-BORDER_OPTIONS=(-o csd.border-width=0)
+BORDER_OPTIONS=(-o csd.size=0 -o csd.border-width=0)
 
 if [[ -n $REMOTE_HOST ]]; then
   # Resolve SSH aliases without connecting, then check local names and addresses.
@@ -36,11 +36,16 @@ if [[ -n $REMOTE_HOST ]]; then
   if (( ! IS_LOCAL )); then
     case $REMOTE_HOST in
       desktop|arch-desktop|${DESKTOP:-192.168.1.2}) BORDER_COLOR=ff4f9da6 ;;
-      laptop-server|arch-laptop|${LAPTOP:-192.168.1.3}) BORDER_COLOR=ff8e5a89 ;;
+      laptop-server|arch-laptop|${LAPTOP:-192.168.1.3}) BORDER_COLOR=ff603b5d ;;
       arch-framework) BORDER_COLOR=ff6a9955 ;;
     esac
     if [[ -n $BORDER_COLOR ]]; then
-      BORDER_OPTIONS=(-o csd.border-width=2 -o csd.border-color=$BORDER_COLOR)
+      # Use a textless titlebar as a top-only colour strip.
+      BORDER_OPTIONS=(
+        -o csd.size=2 -o csd.border-width=0
+        -o csd.color=$BORDER_COLOR -o csd.button-color=$BORDER_COLOR
+        -o csd.button-width=0 -o csd.double-click-to-maximize=no
+      )
     fi
   fi
 fi

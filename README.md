@@ -61,7 +61,7 @@ Other windows keep their usual Sway decorations.
 The Foot launcher reads `FOOT_REMOTE_HOST` to select the destination colour:
 desktop (`arch-desktop` / `$DESKTOP`) is cyan, laptop server (`laptop-server` /
 `arch-laptop` / `$LAPTOP`) is purple, and `arch-framework` is green. Remote borders
-are 2px wide. For example:
+are shown only as a 2px strip along the top. For example:
 
 ```sh
 FOOT_REMOTE_HOST=arch-framework NO_TMUX_AUTO_ATTACH=1 ~/.config/foot/launch -e ssh arch-framework
