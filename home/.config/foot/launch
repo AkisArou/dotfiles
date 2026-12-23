@@ -13,4 +13,36 @@ THEME_FILE=${XDG_STATE_HOME:-$HOME/.local/state}/theme/current
 [[ -r $THEME_FILE ]] && THEME=$(<$THEME_FILE)
 [[ $THEME == (light|dark) ]] || THEME=dark
 
-foot --font="$FONT" -o initial-color-theme=$THEME "$@"
+# Consume this hint so shells and terminals opened inside this one do not
+# inherit the destination's colour.
+REMOTE_HOST=${FOOT_REMOTE_HOST:-}
+unset FOOT_REMOTE_HOST
+typeset -a BORDER_OPTIONS LOCAL_ADDRESSES
+BORDER_COLOR=
+BORDER_OPTIONS=(-o csd.border-width=0)
+
+if [[ -n $REMOTE_HOST ]]; then
+  # Resolve SSH aliases without connecting, then check local names and addresses.
+  TARGET_HOST=$(ssh -G "$REMOTE_HOST" 2>/dev/null | awk '$1 == "hostname" { print $2; exit }')
+  TARGET_HOST=${TARGET_HOST:-$REMOTE_HOST}
+  LOCAL_ADDRESSES=("${(@f)$(ip -o address show 2>/dev/null | awk '{ split($4, address, "/"); print address[1] }')}")
+  IS_LOCAL=0
+  if [[ $TARGET_HOST == $HOST || $TARGET_HOST == ${HOST%%.*} ||
+        $TARGET_HOST == localhost || $TARGET_HOST == 127.* || $TARGET_HOST == ::1 ||
+        ${LOCAL_ADDRESSES[(Ie)$TARGET_HOST]} -gt 0 ]]; then
+    IS_LOCAL=1
+  fi
+
+  if (( ! IS_LOCAL )); then
+    case $REMOTE_HOST in
+      desktop|arch-desktop|${DESKTOP:-192.168.1.2}) BORDER_COLOR=ff4f9da6 ;;
+      laptop-server|arch-laptop|${LAPTOP:-192.168.1.3}) BORDER_COLOR=ff8e5a89 ;;
+      arch-framework) BORDER_COLOR=ff6a9955 ;;
+    esac
+    if [[ -n $BORDER_COLOR ]]; then
+      BORDER_OPTIONS=(-o csd.border-width=2 -o csd.border-color=$BORDER_COLOR)
+    fi
+  fi
+fi
+
+foot --font="$FONT" -o initial-color-theme=$THEME "${BORDER_OPTIONS[@]}" "$@"

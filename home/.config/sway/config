@@ -90,7 +90,7 @@ set $mode_servers D Desktop · L Laptop · Esc Cancel
 bindsym $mod+Shift+Return mode "$mode_servers"
 mode "$mode_servers" {
   bindsym --to-code d mode "default", exec --no-startup-id ~/.local/bin/ssh-desktop
-  bindsym --to-code l mode "default", exec env NO_TMUX_AUTO_ATTACH=1 $term -e ssh laptop-server
+  bindsym --to-code l mode "default", exec env FOOT_REMOTE_HOST=laptop-server NO_TMUX_AUTO_ATTACH=1 $term -e ssh laptop-server
   bindsym Escape mode "default"
 }
 bindsym $mod+d exec $menu
@@ -216,6 +216,8 @@ gaps inner 6
 hide_edge_borders smart
 
 for_window [class="^.*"] border pixel 3
+# Foot's launcher colours remote terminal borders; local terminals have none.
+for_window [app_id="^foot(client)?$"] border csd
 # Window colours, light or dark: ~/.local/bin/theme links theme to theme-light
 # or theme-dark.
 include ~/.config/sway/theme

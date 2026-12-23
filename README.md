@@ -50,3 +50,23 @@ Also:
 - git config
 - fzf, fd, rg
 - various helper scripts
+
+### Sway terminal borders
+
+`Super+Return` opens a local Foot terminal without a border. `Super+Shift+Return`
+then `D` opens the desktop with a cyan border; `L` opens the laptop server with a
+purple border. Destinations that resolve to the current machine have no border.
+Other windows keep their usual Sway decorations.
+
+The Foot launcher reads `FOOT_REMOTE_HOST` to select the destination colour:
+desktop (`arch-desktop` / `$DESKTOP`) is cyan, laptop server (`laptop-server` /
+`arch-laptop` / `$LAPTOP`) is purple, and `arch-framework` is green. Remote borders
+are 2px wide. For example:
+
+```sh
+FOOT_REMOTE_HOST=arch-framework NO_TMUX_AUTO_ATTACH=1 ~/.config/foot/launch -e ssh arch-framework
+```
+
+The destination must be reachable through SSH. Colours are set when the terminal
+opens; typing `ssh` inside an existing terminal does not change its border.
+
