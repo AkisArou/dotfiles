@@ -22,7 +22,7 @@ nvim --headless -c 'autocmd User MasonUpdateAllComplete quitall' -c 'lua require
 echo
 
 print_info "ai agents:"
-curl -fsSL https://chatgpt.com/codex/install.sh | \
+curl -fsSL https://chatgpt.com/codex/install.sh |
   CODEX_INSTALL_DIR="$HOME/.local/libexec" CODEX_NON_INTERACTIVE=1 PATH="$HOME/.local/libexec:$PATH" sh
 curl -fsSL https://claude.ai/install.sh | bash
 echo
@@ -57,8 +57,8 @@ print_info "firmware:"
 fwupdmgr get-updates
 echo
 
-print_info "corepack:"
-npm install --global corepack@latest
+print_info "pnpm:"
+pnpm self-update
 echo
 
 print_info "npm:"
