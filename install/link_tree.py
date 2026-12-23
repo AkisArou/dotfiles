@@ -127,7 +127,8 @@ def create_local_directory(destination, relative, mode, *, dry_run=False):
         path.mkdir(mode=mode, parents=True)
 
 
-def deploy(source, destination, *, dry_run=False, copies=None, planned_links=None):
+def deploy(source, destination, *, dry_run=False, copies=None, planned_links=None,
+           default_copy_mode=None):
     """Merge directories; back up conflicting files before linking or copying."""
     source = Path(source).absolute()
     destination = Path(destination).absolute()
@@ -172,7 +173,8 @@ def deploy(source, destination, *, dry_run=False, copies=None, planned_links=Non
             original = destination_tree / rules['wrap'][policy_path]
             preserve_executable(current, target, original, dry_run=dry_run)
         copy = next((mode for name, mode in copies.items()
-                     if policy_path == name or policy_path.startswith(name + '/')), None)
+                     if policy_path == name or policy_path.startswith(name + '/')),
+                    default_copy_mode)
         if dry_run and planned_links.get(target) == current and copy is None:
             return
         if policy_path in rules.get('link', set()):
@@ -228,10 +230,12 @@ def deploy(source, destination, *, dry_run=False, copies=None, planned_links=Non
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--copy', action='store_true', help='copy files with mode 0644 by default')
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
     args = parser.parse_args()
-    deploy(args.source, args.destination, dry_run=args.dry_run)
+    deploy(args.source, args.destination, dry_run=args.dry_run,
+           default_copy_mode=0o644 if args.copy else None)
 
 
 if __name__ == '__main__':
