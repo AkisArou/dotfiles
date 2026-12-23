@@ -86,7 +86,12 @@ bindsym $mod+q kill
 # Programs
 bindsym $mod+Return exec $term
 bindsym $mod+Control+Return exec env NO_TMUX_AUTO_ATTACH=1 $term
-bindsym $mod+Shift+Return exec --no-startup-id ~/.local/bin/ssh-desktop
+bindsym $mod+Shift+Return mode "servers"
+mode "servers" {
+  bindsym --to-code d mode "default", exec --no-startup-id ~/.local/bin/ssh-desktop
+  bindsym --to-code l mode "default", exec env NO_TMUX_AUTO_ATTACH=1 $term -e ssh laptop-server
+  bindsym Escape mode "default"
+}
 bindsym $mod+d exec $menu
 bindsym $mod+b exec ~/.local/bin/brave-launch
 bindsym $mod+Shift+n exec ~/.local/bin/brave-launch --incognito
