@@ -50,6 +50,7 @@ packages=(
   "eza"
   "fd"
   "ffmpeg"
+  "foot-terminfo" # SSH clients can pass TERM=foot even without a local GUI
   "fwupd"
   "fzf"
   "gdb"
@@ -61,6 +62,7 @@ packages=(
   "gitui"
   "gnupg"
   "go"
+  "gvim" # Also provides terminal Vim
   "htop"
   "imagemagick"
   "inetutils" # hostname is required by tmux-resurrect
@@ -72,19 +74,27 @@ packages=(
   "lazygit"
   "libatomic" # Required by the Node.js binary installed through asdf
   "libgccjit"
+  "libheif"
+  "libva-utils"
   "libvirt"
   "linux-headers"
   "lld"
   "man-pages"
+  "mesa"
   "ninja"
+  "noto-fonts"
+  "noto-fonts-emoji"
+  "openslide"
   "openssh"
   "pacman-contrib" #paccache
   "pass"
   "posix"
   "power-profiles-daemon"
   "preload"
+  "python-gobject"
   "python-pip"
   "python-pipx"
+  "qemu-base"
   "ripgrep"
   "rsync"
   "rustup"
@@ -99,9 +109,12 @@ packages=(
   "udisks2" # Needed by fwupd
   "unzip" # Needed by asdf
   "update-grub"
+  "vulkan-tools"
   "wget"
   "wol"
   "wpa_supplicant"
+  "xdg-user-dirs"
+  "xdg-utils"
   "zig"
   "zinit-git"
   "zram-generator"
@@ -112,13 +125,7 @@ if cpu_is_intel; then
   packages+=("intel-ucode")
 fi
 
-if (( headless )); then
-  packages+=("foot-terminfo" "qemu-base")
-  # An existing gvim already provides vim. Leave it in place.
-  if ! pacman -T vim >/dev/null; then
-    packages+=("vim")
-  fi
-else
+if (( ! headless )); then
   packages+=(
     "alacritty"
     "android-studio"
@@ -133,22 +140,15 @@ else
     "gnome-terminal"
     "grim"
     "gsettings-desktop-schemas"
-    "gvim"
     "kitty"
-    "libheif" # Needed by ueberzug to render inside nvim
     "libinput"
     "libinput-tools"
     "libreoffice-still"
-    "libva-utils"
     "libvdpau-va-gl"
-    "mesa"
     "mpv"
     "nautilus"
-    "noto-fonts"
     "noto-fonts-cjk"
-    "noto-fonts-emoji"
     "noto-fonts-extra"
-    "openslide" # Needed by ueberzug
     "otf-hasklig-nerd"
     "pavucontrol"
     "pipewire"
@@ -156,7 +156,6 @@ else
     "pipewire-audio"
     "pipewire-jack"
     "pipewire-pulse"
-    "python-gobject"
     "qemu-full"
     "qt6ct"
     "qt6-wayland"
@@ -166,29 +165,25 @@ else
     "vdpauinfo"
     "virt-manager"
     "visual-studio-code-bin"
-    "vulkan-tools"
     "wireplumber"
     "wireshark-qt"
     "xdg-desktop-portal-gtk"
-    "xdg-user-dirs"
-    "xdg-utils"
   )
+fi
 
-  # Prefer AMD GPU packages, instead of integrated ones.
-  # Do not 'install' both, because of potential downsides
-  if gpu_has_amd; then
-    packages+=(
-      "radeontop"
-      "vulkan-radeon"
-    )
-  elif gpu_has_intel; then
-    packages+=(
-      "intel-gpu-tools"
-      "intel-media-driver"
-      "vpl-gpu-rt"
-      "vulkan-intel"
-    )
-  fi
+# Browsers and FFmpeg can use the GPU headlessly. Prefer AMD on hybrid systems.
+if gpu_has_amd; then
+  packages+=(
+    "radeontop"
+    "vulkan-radeon"
+  )
+elif gpu_has_intel; then
+  packages+=(
+    "intel-gpu-tools"
+    "intel-media-driver"
+    "vpl-gpu-rt"
+    "vulkan-intel"
+  )
 fi
 
 ~/dotfiles/install/create-template-env
