@@ -9,15 +9,17 @@ import sys
 
 import configure_claude
 import configure_flameshot
-from link_tree import deploy, deployment_rules, detach_config
+from link_tree import deploy, deployment_rules, desktop_path, detach_config, replace_link
 
 
-def install_home(repo, home, *, dry_run=False):
+def install_home(repo, home, *, dry_run=False, headless=False):
     source = repo / 'home'
     _, rules = deployment_rules(source)
     handlers = {}
     for method in ('merge', 'import'):
         for relative, handler in rules.get(method, {}).items():
+            if headless and desktop_path(rules, relative):
+                continue
             if (source / relative).exists():
                 handlers.setdefault(handler, method)
     unknown = handlers.keys() - {'claude', 'flameshot', 'brave', 'dconf'}
@@ -25,7 +27,12 @@ def install_home(repo, home, *, dry_run=False):
         raise ValueError(f'Unknown deployment handlers: {", ".join(sorted(unknown))}')
     codex_config = Path(os.environ.get('CODEX_HOME') or home / '.codex') / 'config.toml'
     detach_config(codex_config, dry_run=dry_run)
-    deploy(source, home, dry_run=dry_run)
+    deploy(source, home, dry_run=dry_run, headless=headless)
+    # Step 1 installs into libexec. The shell and Neovim use ~/.local/bin.
+    codex = home / '.local/libexec/codex'
+    launcher = home / '.local/bin/codex'
+    if headless and codex.is_file() and not os.path.lexists(launcher):
+        replace_link(codex, launcher, dry_run=dry_run)
     for handler, method in handlers.items():
         if dry_run:
             print(f'{method.capitalize()} defaults: {handler}')
@@ -44,10 +51,12 @@ def install_home(repo, home, *, dry_run=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--headless', action='store_true', help='skip desktop files and settings')
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error('Run as your normal user')
-    install_home(Path(__file__).resolve().parent.parent, Path.home(), dry_run=args.dry_run)
+    install_home(Path(__file__).resolve().parent.parent, Path.home(),
+                 dry_run=args.dry_run, headless=args.headless)
 
 
 if __name__ == '__main__':

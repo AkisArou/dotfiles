@@ -1,7 +1,7 @@
 local actions = require("fzf-lua.actions")
 local fzf_lua = require("fzf-lua")
 
-local img_previewer = { "ueberzugpp" }
+local img_previewer = vim.fn.executable("ueberzugpp") == 1 and { "ueberzugpp" } or nil
 
 -- fzf's colours come from FZF_DEFAULT_OPTS, which the shell sets for its light
 -- or dark theme (shell/common/fzf). Neovim keeps the shell's at startup, so

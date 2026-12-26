@@ -14,6 +14,19 @@ import tempfile
 # the code that applies it; application handlers live in deploy-home.
 DEPLOYMENT_RULES = {
     'home': {
+        'desktop': {
+            '.Xresources', '.gtkrc-2.0', '.ideavimrc', '.themes', '.xinitrc', '.xscreensaver',
+            '.config/BraveSoftware', '.config/alacritty', '.config/brave-flags.conf',
+            '.config/dconf', '.config/dunst', '.config/flameshot', '.config/fontconfig',
+            '.config/foot', '.config/gtk-3.0', '.config/gtk-4.0', '.config/i3', '.config/kitty',
+            '.config/mimeapps.list', '.config/picom', '.config/pipewire', '.config/polybar',
+            '.config/qt6ct', '.config/rofi', '.config/sway', '.config/waybar',
+            '.config/wireplumber', '.config/xorg',
+            '.local/bin/brave-launch', '.local/bin/ssh-desktop',
+            '.local/bin/start-genymotion-emulator', '.local/bin/wake-gpu',
+            '.local/libexec/browser_paths.py', '.local/libexec/configure-brave',
+            '.local/share/applications', '.local/share/backgrounds', '.local/share/brave',
+        },
         'merge': {
             '.claude/settings.json': 'claude',
             '.claude.json': 'claude',
@@ -31,6 +44,10 @@ DEPLOYMENT_RULES = {
         },
     },
     'root': {
+        'desktop': {
+            'etc/X11', 'etc/brave', 'etc/udev/hwdb.d/99-custom-keyboard.hwdb',
+            'usr/share/chromium',
+        },
         'copy': {
             'etc/locale.gen': 0o644,
             'etc/pacman.conf': 0o644,
@@ -51,6 +68,11 @@ def deployment_rules(source):
         if tree.name in DEPLOYMENT_RULES and installer.is_file():
             return tree, DEPLOYMENT_RULES[tree.name]
     return source, {}
+
+
+def desktop_path(rules, relative):
+    return any(relative == name or relative.startswith(name + '/')
+               for name in rules.get('desktop', ()))
 
 
 def backup(path, *, dry_run=False):
@@ -127,7 +149,7 @@ def create_local_directory(destination, relative, mode, *, dry_run=False):
         path.mkdir(mode=mode, parents=True)
 
 
-def deploy(source, destination, *, dry_run=False, copies=None, planned_links=None,
+def deploy(source, destination, *, dry_run=False, headless=False, copies=None, planned_links=None,
            default_copy_mode=None):
     """Merge directories; back up conflicting files before linking or copying."""
     source = Path(source).absolute()
@@ -167,6 +189,8 @@ def deploy(source, destination, *, dry_run=False, copies=None, planned_links=Non
 
     def visit(current, target, relative):
         policy_path = current.relative_to(tree).as_posix()
+        if headless and desktop_path(rules, policy_path):
+            return
         if any(policy_path == name or policy_path.startswith(name + '/') for name in managed):
             return
         if policy_path in rules.get('wrap', {}):

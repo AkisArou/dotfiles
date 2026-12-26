@@ -1,5 +1,6 @@
 #!/usr/bin/zsh
 
+source "${0:A:h}/lib/mode.zsh" "$@" || exit 2
 source "$HOME/dotfiles/install/lib/packages.sh"
 source "$HOME/dotfiles/home/.config/shell/common/hardware"
 
@@ -30,8 +31,6 @@ fi
 packages=(
   "7zip"
   "acpi"
-  "alacritty"
-  "android-studio"
   "asdf-vm"
   "audit"
   "avahi"
@@ -39,41 +38,29 @@ packages=(
   "base-devel"
   "bat"
   "bind" #nslookup
-  "bleachbit"
-  "bluez"
-  "bluez-utils"
   "brave-bin"
-  "brightnessctl"
   "ccache"
   "chromium"
   "clang"
   "cmake"
   "curl"
-  "dconf"
   "dnsmasq"
   "docker"
   "docker-compose"
-  "dunst"
   "eza"
   "fd"
   "ffmpeg"
-  "flameshot"
   "fwupd"
   "fzf"
   "gdb"
-  "genymotion"
   "ghostscript"
   "git"
   "git-delta"
   "github-cli"
   "gitmux-bin"
   "gitui"
-  "gnome-terminal"
   "gnupg"
   "go"
-  "grim"
-  "gsettings-desktop-schemas"
-  "gvim"
   "htop"
   "imagemagick"
   "inetutils" # hostname is required by tmux-resurrect
@@ -81,53 +68,25 @@ packages=(
   "jq"
   "just"
   "kernel-modules-hook" # Keeps the running kernel's modules after an upgrade (tun for Tailscale, until a reboot)
-  "kitty"
   "lazydocker"
   "lazygit"
   "libgccjit"
-  "libheif" # Needed by ueberzug to render inside nvim
-  "libinput"
-  "libinput-tools"
-  "libreoffice-still"
-  "libva-utils"
-  "libvdpau-va-gl"
   "libvirt"
   "linux-headers"
   "lld"
   "man-pages"
-  "mesa"
-  "mpv"
-  "nautilus"
   "ninja"
-  "noto-fonts"
-  "noto-fonts-cjk"
-  "noto-fonts-emoji"
-  "noto-fonts-extra"
-  "openslide" # Needed by ueberzug
   "openssh"
-  "otf-hasklig-nerd"
   "pacman-contrib" #paccache
   "pass"
-  "pavucontrol"
-  "pipewire"
-  "pipewire-alsa"
-  "pipewire-audio"
-  "pipewire-jack"
-  "pipewire-pulse"
   "posix"
   "power-profiles-daemon"
   "preload"
-  "python-gobject"
   "python-pip"
   "python-pipx"
-  "qemu-full"
-  "qt6ct"
-  "qt6-wayland"
   "ripgrep"
-  "rofi"
   "rsync"
   "rustup"
-  "scrcpy"
   "sshpass"
   "strongswan"
   "tailscale"
@@ -137,21 +96,11 @@ packages=(
   "tree-sitter"
   "tree-sitter-cli-git"
   "udisks2" # Needed by fwupd
-  "ueberzugpp"
   "unzip" # Needed by asdf
   "update-grub"
-  "vdpauinfo"
-  "virt-manager"
-  "visual-studio-code-bin"
-  "vulkan-tools"
   "wget"
-  "wireplumber"
-  "wireshark-qt"
   "wol"
   "wpa_supplicant"
-  "xdg-desktop-portal-gtk"
-  "xdg-user-dirs"
-  "xdg-utils"
   "zig"
   "zinit-git"
   "zram-generator"
@@ -162,20 +111,83 @@ if cpu_is_intel; then
   packages+=("intel-ucode")
 fi
 
-# Prefer AMD GPU packages, instead of integrated ones.
-# Do not 'install' both, because of potential downsides
-if gpu_has_amd; then
+if (( headless )); then
+  packages+=("foot-terminfo" "qemu-base")
+  # An existing gvim already provides vim. Leave it in place.
+  if ! pacman -T vim >/dev/null; then
+    packages+=("vim")
+  fi
+else
   packages+=(
-    "radeontop"
-    "vulkan-radeon"
+    "alacritty"
+    "android-studio"
+    "bleachbit"
+    "bluez"
+    "bluez-utils"
+    "brightnessctl"
+    "dconf"
+    "dunst"
+    "flameshot"
+    "genymotion"
+    "gnome-terminal"
+    "grim"
+    "gsettings-desktop-schemas"
+    "gvim"
+    "kitty"
+    "libheif" # Needed by ueberzug to render inside nvim
+    "libinput"
+    "libinput-tools"
+    "libreoffice-still"
+    "libva-utils"
+    "libvdpau-va-gl"
+    "mesa"
+    "mpv"
+    "nautilus"
+    "noto-fonts"
+    "noto-fonts-cjk"
+    "noto-fonts-emoji"
+    "noto-fonts-extra"
+    "openslide" # Needed by ueberzug
+    "otf-hasklig-nerd"
+    "pavucontrol"
+    "pipewire"
+    "pipewire-alsa"
+    "pipewire-audio"
+    "pipewire-jack"
+    "pipewire-pulse"
+    "python-gobject"
+    "qemu-full"
+    "qt6ct"
+    "qt6-wayland"
+    "rofi"
+    "scrcpy"
+    "ueberzugpp"
+    "vdpauinfo"
+    "virt-manager"
+    "visual-studio-code-bin"
+    "vulkan-tools"
+    "wireplumber"
+    "wireshark-qt"
+    "xdg-desktop-portal-gtk"
+    "xdg-user-dirs"
+    "xdg-utils"
   )
-elif gpu_has_intel; then
-  packages+=(
-    "intel-gpu-tools"
-    "intel-media-driver"
-    "vpl-gpu-rt"
-    "vulkan-intel"
-  )
+
+  # Prefer AMD GPU packages, instead of integrated ones.
+  # Do not 'install' both, because of potential downsides
+  if gpu_has_amd; then
+    packages+=(
+      "radeontop"
+      "vulkan-radeon"
+    )
+  elif gpu_has_intel; then
+    packages+=(
+      "intel-gpu-tools"
+      "intel-media-driver"
+      "vpl-gpu-rt"
+      "vulkan-intel"
+    )
+  fi
 fi
 
 ~/dotfiles/install/create-template-env

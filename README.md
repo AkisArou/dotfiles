@@ -2,6 +2,28 @@
 
 This is the configuration of my Arch linux and other useful programs
 
+## Headless Arch installation
+
+After the usual `./install/0-preconfig` step, run these from `~/dotfiles` as
+your normal user. Skip both step 2 scripts (i3 and Sway).
+
+```sh
+./install/1-install-base --headless
+./install/3-dotfiles --headless
+./install/4-config --headless
+```
+
+Pass `--headless` on each run. Omitting it selects the desktop setup.
+Headless mode keeps SSH, Wi-Fi, Tailscale, Docker, libvirt with `qemu-base`,
+tmux, Neovim, the shell, development tools and coding agents. Both modes install
+Brave and Chromium so you can run headless browser tests. Headless mode skips
+browser profiles, extensions, default-browser settings and the rest of the
+desktop setup, including GPU drivers, desktop audio and Bluetooth.
+It leaves existing desktop packages, files and services in place.
+
+To preview the file deployment only, use `./install/deploy-home --headless --dry-run`
+and `./install/link-root --headless --dry-run`. The laptop lid policy is separate.
+
 ## Machine profiles
 
 Run these commands from the repo root as your normal user to preview and apply

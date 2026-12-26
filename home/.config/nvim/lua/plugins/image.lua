@@ -1,3 +1,7 @@
+if vim.fn.executable("ueberzugpp") == 0 then
+  return
+end
+
 require("image").setup({
   backend = "ueberzug",
   processor = "magick_cli",

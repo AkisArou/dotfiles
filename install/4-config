@@ -2,13 +2,18 @@
 
 set -e
 
+source "${0:A:h}/lib/mode.zsh" "$@"
 source "$HOME/dotfiles/home/.config/shell/common/functions"
 
 clear
 echo "Applying system config..."
 echo "-------------------------"
 
-sudo usermod -aG wheel,audio,video,docker,network,adm,input,storage,wireshark,libvirt,kvm "$USER"
+user_groups=(wheel docker network adm storage libvirt kvm)
+if (( ! headless )); then
+  user_groups+=(audio video input wireshark)
+fi
+sudo usermod -aG "${(j:,:)user_groups}" "$USER"
 
 print_info "Setting system timezone..."
 sudo timedatectl set-timezone Europe/Athens
@@ -19,7 +24,9 @@ sudo systemctl enable --now systemd-networkd
 sudo systemctl enable --now systemd-resolved
 sudo systemctl enable --now systemd-timesyncd.service
 sudo systemctl enable --now iwd
-sudo systemctl enable --now bluetooth
+if (( ! headless )); then
+  sudo systemctl enable --now bluetooth
+fi
 sudo systemctl enable --now sshd
 # Removes the old kernels' modules that kernel-modules-hook kept, once they are not running.
 sudo systemctl enable linux-modules-cleanup.service
@@ -70,7 +77,9 @@ print_info "Configuring java... (for the current session only)"
 . "$HOME/.asdf/plugins/java/set-java-home.zsh"
 
 print_info "Setting up docker..."
-ls -al /dev/kvm
+if [[ -e /dev/kvm ]]; then
+  ls -al /dev/kvm
+fi
 sudo usermod -aG docker $USER
 docker --version
 # .socket instead of .service to start docker deamon only when needed
@@ -104,11 +113,10 @@ print_info "Starting this machine's signalbox hosts..."
 # A machine it does not name is left alone; add it with: sbn hosts here <project...>
 "$HOME/.local/bin/sbn" hosts sync || echo "sbn hosts sync failed; run it again once node and the user manager are up"
 
-print_info "Setting xdg default web browser..."
-ORIGINAL_BROWSER=$BROWSER
-unset BROWSER
-xdg-settings set default-web-browser brave-browser.desktop
-export BROWSER=$ORIGINAL_BROWSER
+if (( ! headless )); then
+  print_info "Setting xdg default web browser..."
+  env -u BROWSER xdg-settings set default-web-browser brave-browser.desktop
+fi
 
 print_info "Downloading tldr cache..."
 tldr --update
@@ -119,8 +127,10 @@ print_info "Generating zsh completions..."
 print_info "Installing tmp plugins..."
 ~/.tmux/plugins/tpm/bin/clean_plugins all
 
-print_info "Removing thunar extra desktop files..."
-sudo rm -rf /usr/share/applications/{thunar-bulk-rename.desktop,thunar-settings.desktop}
+if (( ! headless )); then
+  print_info "Removing thunar extra desktop files..."
+  sudo rm -rf /usr/share/applications/{thunar-bulk-rename.desktop,thunar-settings.desktop}
+fi
 
 print_info "Setting up git remote..."
 if ! remote_url=$(git -C "$HOME/dotfiles" remote get-url origin 2>/dev/null); then

@@ -121,8 +121,16 @@ def apply(theme, force=False):
     if not force and read('current', ('light', 'dark'), None) == theme:
         return
     write('current', theme)
+    sway_theme = Path.home() / f'.config/sway/theme-{theme}'
+    desktop = sway_theme.is_file()
     for path, target in VARIANTS.items():
-        link(path, target.format(theme))
+        target = target.format(theme)
+        if desktop or (Path.home() / Path(path).parent / target).is_file():
+            link(path, target)
+    # tmux's fallback until a client reports its terminal's theme.
+    run('tmux', 'set', '-g', '@theme', theme)
+    if not desktop:
+        return
     run('gsettings', 'set', 'org.gnome.desktop.interface', 'color-scheme', f'prefer-{theme}')
     run('gsettings', 'set', 'org.gnome.desktop.interface', 'gtk-theme', GTK_THEMES[theme])
     wallpaper = Path.home() / '.local/share/backgrounds' / WALLPAPERS[theme]
@@ -130,7 +138,7 @@ def apply(theme, force=False):
     link(STATE / 'wallpaper', str(wallpaper))
     run('swaymsg', 'output', '*', 'bg', str(wallpaper), 'fill')
     # Window colours: sway and i3 include the link on a reload; send them now.
-    colours = (Path.home() / f'.config/sway/theme-{theme}').read_text().splitlines()
+    colours = sway_theme.read_text().splitlines()
     colours = '; '.join(line for line in colours if line.startswith('client.'))
     run('swaymsg', colours)
     if os.environ.get('DISPLAY') and not os.environ.get('WAYLAND_DISPLAY'):
@@ -140,8 +148,6 @@ def apply(theme, force=False):
     run('pkill', '-USR2', '-x', 'waybar')
     run('polybar-msg', 'cmd', 'restart')
     run('dunstctl', 'reload')
-    # tmux's fallback until a client reports its terminal's theme.
-    run('tmux', 'set', '-g', '@theme', theme)
     # foot: SIGUSR1 for colors-dark, SIGUSR2 for colors-light.
     signal = 'USR2' if theme == 'light' else 'USR1'
     for program in ('foot', 'footclient'):

@@ -9,8 +9,8 @@ import sys
 from link_tree import backup, deploy, replace_link
 
 
-def install_root(repo, *, dry_run=False, destination=Path('/'), planned_links=None):
-    deploy(repo / 'root', destination, dry_run=dry_run,
+def install_root(repo, *, dry_run=False, headless=False, destination=Path('/'), planned_links=None):
+    deploy(repo / 'root', destination, dry_run=dry_run, headless=headless,
            planned_links=planned_links)
     model_file = Path('/sys/class/dmi/id/product_name')
     model = model_file.read_text().strip() if model_file.exists() else ''
@@ -30,10 +30,11 @@ def install_root(repo, *, dry_run=False, destination=Path('/'), planned_links=No
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--headless', action='store_true', help='skip desktop files')
     args = parser.parse_args()
     if os.geteuid() != 0 and not args.dry_run:
         parser.error('Run with sudo to deploy system files')
-    install_root(Path(__file__).resolve().parent.parent, dry_run=args.dry_run)
+    install_root(Path(__file__).resolve().parent.parent, dry_run=args.dry_run, headless=args.headless)
 
 
 if __name__ == '__main__':

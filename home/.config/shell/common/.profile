@@ -1,3 +1,8 @@
+# A console login on a server should go straight to the shell.
+if ! command -v sway >/dev/null && ! command -v startx >/dev/null; then
+  return 0
+fi
+
 source "$HOME/.config/shell/common/hardware"
 
 if gpu_has_amd; then

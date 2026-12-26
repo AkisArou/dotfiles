@@ -8,6 +8,7 @@ if ((EUID == 0)); then
 fi
 
 repo_directory="${0:A:h:h}"
+source "$repo_directory/install/lib/mode.zsh" "$@"
 source "$repo_directory/home/.config/shell/common/functions"
 
 clear
@@ -15,10 +16,10 @@ echo "Applying application configs..."
 echo "-------------------------------"
 echo ""
 
-# Merge the installation trees, including hidden files, into their destinations.
-python3 "$repo_directory/install/deploy-home"
+# Claude is installed in step 1, but a fresh shell has not read .zshenv yet.
+PATH="$PATH:$HOME/.local/bin" python3 "$repo_directory/install/deploy-home" "$@"
 
-sudo python3 "$repo_directory/install/link-root"
+sudo python3 "$repo_directory/install/link-root" "$@"
 
 print_info "Generating system locales..."
 sudo locale-gen
@@ -30,8 +31,10 @@ fi
 zsh "$repo_directory/install/configure-swapfile"
 sudo systemctl start dev-zram0.swap
 
-sudo systemd-hwdb update
-sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
+if (( ! headless )); then
+  sudo systemd-hwdb update
+  sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
+fi
 sudo mkinitcpio -P
 if [[ -f /etc/default/grub ]]; then
   sudo grub-mkconfig -o /boot/grub/grub.cfg

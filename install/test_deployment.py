@@ -139,6 +139,24 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual(copied.stat().st_mode & 0o777, 0o644)
         self.assertEqual((destination / 'etc/environment').resolve(), environment)
 
+    def test_headless_root_keeps_network_and_console_without_desktop_files(self):
+        destination = self.base / 'filesystem'
+        for console in ('desktop.conf', 'asus-expertbook.conf'):
+            self.write(self.repo / 'root/etc/vconsole' / console, 'KEYMAP=us\n')
+        self.write(self.repo / 'root/etc/systemd/network/wlan.network', 'DHCP=yes\n')
+        desktop = ('etc/X11/xorg.conf', 'etc/brave/policies/policy.json',
+                   'usr/share/chromium/extensions/extension.json')
+        for name in desktop:
+            self.write(self.repo / 'root' / name, 'desktop')
+        link_root.install_root(self.repo, destination=destination, headless=True)
+        self.assertTrue((destination / 'etc/vconsole.conf').is_symlink())
+        self.assertEqual((destination / 'etc/systemd/network/wlan.network').read_text(), 'DHCP=yes\n')
+        for name in desktop:
+            self.assertFalse((destination / name).exists())
+        link_root.install_root(self.repo, destination=destination)
+        for name in desktop:
+            self.assertTrue((destination / name).is_symlink())
+
     def test_root_install_preserves_previous_resolver_and_can_be_repeated(self):
         for console in ('desktop.conf', 'asus-expertbook.conf'):
             self.write(self.repo / 'root/etc/vconsole' / console, 'KEYMAP=us\n')
@@ -172,6 +190,44 @@ class DeploymentTests(unittest.TestCase):
                     self.assertEqual(saved.is_symlink(), previous == 'symlink')
                 self.assertFalse(os.path.lexists(saved.with_name(saved.name + '.1')))
         self.assertEqual(old_stub.read_text(), 'nameserver 10.0.0.2\n')
+
+    def test_headless_home_preserves_desktop_files_and_skips_desktop_handlers(self):
+        for name in ('deploy-home', 'configure_claude.py', 'configure_flameshot.py'):
+            shutil.copy2(Path(__file__).with_name(name), self.repo / 'install' / name)
+        self.write(self.repo / 'home/.claude/settings.json', {'model': 'default'})
+        self.write(self.repo / 'home/.claude.json', {'mcpServers': {}})
+        self.write(self.repo / 'home/.tmux.conf', 'tmux')
+        self.write(self.repo / 'home/.config/nvim/init.lua', 'nvim')
+        for name in ('sway/config', 'BraveSoftware/preferences', 'flameshot/flameshot.ini',
+                     'dconf/user', 'i3/config'):
+            self.write(self.repo / 'home/.config' / name, 'desktop')
+        local = self.write(self.home / '.config/sway/config', 'personal')
+        codex = self.write(self.home / '.local/libexec/codex', '#!/bin/sh\n')
+        codex.chmod(0o755)
+        launcher = self.home / '.local/bin/codex'
+        environment = {'HOME': str(self.home), 'PATH': os.defpath}
+        command = [sys.executable, str(self.repo / 'install/deploy-home'), '--headless']
+        preview = subprocess.run([*command, '--dry-run'], env=environment, check=True,
+                                 capture_output=True, text=True)
+        self.assertIn('Merge defaults: claude', preview.stdout)
+        for handler in ('flameshot', 'brave', 'dconf'):
+            self.assertNotIn(handler, preview.stdout)
+        self.assertFalse((self.home / '.tmux.conf').exists())
+        self.assertFalse(launcher.is_symlink())
+        subprocess.run(command, env=environment, check=True, capture_output=True)
+        self.assertEqual(launcher.resolve(), codex)
+        launcher.unlink()
+        launcher.write_text('custom launcher')
+        subprocess.run(command, env=environment, check=True, capture_output=True)
+        self.assertFalse(launcher.is_symlink())
+        self.assertEqual(launcher.read_text(), 'custom launcher')
+        self.assertTrue((self.home / '.tmux.conf').is_symlink())
+        self.assertTrue((self.home / '.config/nvim/init.lua').is_symlink())
+        self.assertEqual(json.loads((self.home / '.claude/settings.json').read_text())['model'], 'default')
+        self.assertFalse(local.is_symlink())
+        self.assertEqual(local.read_text(), 'personal')
+        for name in ('BraveSoftware', 'flameshot', 'dconf', 'i3'):
+            self.assertFalse((self.home / '.config' / name).exists())
 
     def test_full_deployment_merges_defaults_without_linking_live_agent_state(self):
         for name in ('deploy-home', 'link_tree.py', 'configure_claude.py',
