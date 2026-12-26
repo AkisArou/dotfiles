@@ -10,7 +10,7 @@ echo ""
 
 # Sync the repositories enabled in step 0 and upgrade before installing packages.
 # Ensure rustup is installed for paru, because rust conflicts with rustup which I have a dep
-sudo pacman -Syu --needed rustup
+sudo pacman -Syu --needed base-devel git rustup
 rustup default stable
 
 # Paru
@@ -20,7 +20,7 @@ else
   print_info "paru is not installed. Will be installed now!"
   git clone https://aur.archlinux.org/paru.git ~/paru
   cd ~/paru || exit
-  makepkg -si
+  makepkg -si || exit 1
   cd ~/dotfiles/ || return
   rm -rf ~/paru
   print_success "paru has been installed successfully."
