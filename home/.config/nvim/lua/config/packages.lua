@@ -138,7 +138,7 @@ vim.pack.add({
   gh("nvim-mini/mini-git"),
   gh("folke/sidekick.nvim"),
 
-  gh("MeanderingProgrammer/render-markdown.nvim"),
+  -- gh("MeanderingProgrammer/render-markdown.nvim"),
 })
 
 -- Instant load
@@ -194,12 +194,12 @@ vim.api.nvim_create_autocmd("InsertEnter", {
   end,
 })
 
-vim.api.nvim_create_autocmd("FileType", {
-  once = true,
-  pattern = {
-    "markdown",
-  },
-  callback = function()
-    require("plugins.render-markdown")
-  end,
-})
+-- vim.api.nvim_create_autocmd("FileType", {
+--   once = true,
+--   pattern = {
+--     "markdown",
+--   },
+--   callback = function()
+--     require("plugins.render-markdown")
+--   end,
+-- })
