@@ -47,6 +47,10 @@ if [[ -e "$HOME/.tmux/plugins/tpm/.git" ]]; then
 else
   git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
 fi
+# A server started before step 3 has not loaded ~/.tmux.conf yet.
+if tmux has-session 2>/dev/null; then
+  tmux set-environment -g TMUX_PLUGIN_MANAGER_PATH "$HOME/.tmux/plugins/"
+fi
 "$HOME/.tmux/plugins/tpm/bin/install_plugins"
 if tmux has-session 2>/dev/null; then
   tmux source-file "$HOME/.tmux.conf"
@@ -72,6 +76,8 @@ asdf plugin add kotlin https://github.com/asdf-community/asdf-kotlin.git
 # Read .tool-versions file and install the specified versions
 cd ~
 asdf install
+# asdf can report success even when the downloaded Node binary cannot run.
+node --version
 
 print_info "Configuring java... (for the current session only)"
 . "$HOME/.asdf/plugins/java/set-java-home.zsh"

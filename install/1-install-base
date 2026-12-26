@@ -70,6 +70,7 @@ packages=(
   "kernel-modules-hook" # Keeps the running kernel's modules after an upgrade (tun for Tailscale, until a reboot)
   "lazydocker"
   "lazygit"
+  "libatomic" # Required by the Node.js binary installed through asdf
   "libgccjit"
   "libvirt"
   "linux-headers"
