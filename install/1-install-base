@@ -201,7 +201,7 @@ cargo install cargo-update
 cargo install --git https://github.com/yuys13/zshcs.git
 
 # Source builds
-~/dotfiles/src/neovim/build
+~/dotfiles/src/neovim/build || exit 1
 
 # Various
 curl -fsSL https://get.pnpm.io | sh -

@@ -7,7 +7,7 @@ paru -Syu
 echo
 
 print_info "nvim:"
-~/dotfiles/src/neovim/build
+~/dotfiles/src/neovim/build || exit 1
 echo
 
 nvim --headless \
