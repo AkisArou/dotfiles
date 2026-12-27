@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+# Installed as root. Never run programs from a user's home in the system service.
+set -euo pipefail
+export PATH=/usr/bin
+name=nable-private-access
+dns=/run/systemd/resolved.conf.d/$name.conf
+
+tunnel_up() {
+  local sas
+  sas=$(swanctl --list-sas --ike "$name") || return 1
+  [[ $sas == *ESTABLISHED* && $sas == *INSTALLED* ]] &&
+    ip -4 route get 10.0.0.2 | grep -Eq 'src 10\.0\.62\.[0-9]+( |$)'
+}
+
+dns_ready() {
+  local answers
+  answers=$(timeout 8s resolvectl query huly.nable.internal hermes.nable.internal grafana.nable.internal) ||
+    return 1
+  [[ $(grep -Ec '(^|[[:space:]])10\.0\.4\.50([[:space:]]|$)' <<< "$answers") -ge 3 ]]
+}
+
+if [[ ${1:-} == stop ]]; then
+  swanctl --terminate --ike "$name" --timeout 20 >/dev/null 2>&1 || true
+  if [[ -f $dns ]]; then
+    rm -f "$dns"
+    # A synchronous reload here would wait for this stop job to finish.
+    systemctl --no-block try-reload-or-restart systemd-resolved.service
+  fi
+  exit 0
+fi
+[[ ${1:-} == start ]] || exit 2
+
+if ! openssl x509 -in /etc/swanctl/x509/$name.crt -checkend 0 -noout; then
+  echo "Missing or expired VPN certificate. Run install/setup-nable-vpn." >&2
+  exit 78
+fi
+
+if ! tunnel_up; then
+  swanctl --load-conns >/dev/null
+  # Resolve the key and CA directories relative to /etc/swanctl. Only
+  # this service gets the passphrase include from systemd at runtime.
+  if [[ -s ${CREDENTIALS_DIRECTORY:-/nonexistent}/$name.conf ]]; then
+    swanctl --load-creds --noprompt --file /etc/swanctl/nable-credentials.conf >/dev/null
+  fi
+  swanctl --initiate --child "$name" --timeout 60 >/dev/null
+  tunnel_up
+fi
+
+install -Dm 0644 /usr/local/share/$name/resolved.conf "$dns"
+systemctl reload-or-restart systemd-resolved.service
+resolvectl flush-caches
+dns_ready
+systemd-notify --ready --status="VPN connected and private DNS verified"
+
+# Let systemd retry from a clean state if the link or the tunnel is lost.
+while sleep 30; do
+  tunnel_up
+  if ! dns_ready; then
+    sleep 5
+    dns_ready
+  fi
+done

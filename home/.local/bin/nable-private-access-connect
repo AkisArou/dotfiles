@@ -8,6 +8,15 @@ if [[ "$EUID" -eq 0 ]]; then
 fi
 
 connection="nable-private-access"
+if [[ ! -s /etc/swanctl/conf.d/${connection}.conf ]]; then
+  echo "Missing Nable VPN profile. Run ~/dotfiles/install/setup-nable-vpn first." >&2
+  exit 1
+fi
+if systemctl is-enabled --quiet "$connection.service" 2>/dev/null; then
+  exec sudo systemctl start "$connection.service"
+fi
+
+# Keep the interactive path for machines without the boot service.
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 install_prefix="$(cd -- "$script_directory/.." && pwd)"
 resolved_source="${install_prefix}/share/nable-private-access/resolved.conf"

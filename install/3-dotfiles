@@ -48,13 +48,28 @@ if systemctl is-active --quiet systemd-resolved.service; then
 fi
 bat cache --build
 
+ask() {
+  local answer
+  [[ -t 0 && -t 1 ]] || return 1
+  while read -r "answer?$1 [Y/n] "; do
+    case ${answer:l} in
+      ''|y|yes) return 0 ;;
+      n|no) return 1 ;;
+    esac
+  done
+  return 1
+}
+
 # Restore as the normal user before step 4 starts services.
-if [[ -t 0 && -t 1 ]] && read -r "answer?Restore secrets and enroll this machine for hourly sync? [y/N] " &&
-    [[ ${answer:l} == (y|yes) ]]; then
+if ask "Restore secrets and enroll this machine for hourly sync?"; then
   if ! "$repo_directory/install/secrets" enroll; then
     print -u2 "Dotfiles applied. Enrollment did not finish. Retry with ./install/secrets enroll."
     exit 1
   fi
+fi
+
+if ask "Set up Nable VPN?"; then
+  "$repo_directory/install/setup-nable-vpn"
 fi
 
 print_success "DONE!"

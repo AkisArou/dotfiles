@@ -1,0 +1,27 @@
+[Unit]
+Description=Nable VPN and private DNS
+Wants=network-online.target strongswan.service systemd-resolved.service
+After=network-online.target strongswan.service systemd-resolved.service
+PartOf=strongswan.service
+ConditionPathExists=/etc/swanctl/conf.d/nable-private-access.conf
+ConditionPathExists=/etc/swanctl/private/nable-private-access.key
+
+[Service]
+Type=notify
+NotifyAccess=all
+LoadCredentialEncrypted=nable-private-access.conf
+ExecStart=/usr/local/libexec/nable-private-access start
+ExecStopPost=/usr/local/libexec/nable-private-access stop
+TimeoutStartSec=2min
+TimeoutStopSec=45s
+Restart=on-failure
+RestartSec=30s
+RestartPreventExitStatus=78
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

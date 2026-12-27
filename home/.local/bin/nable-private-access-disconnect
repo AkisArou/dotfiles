@@ -8,6 +8,11 @@ if [[ "$EUID" -eq 0 ]]; then
 fi
 
 connection="nable-private-access"
+if systemctl is-enabled --quiet "$connection.service" 2>/dev/null ||
+   systemctl is-active --quiet "$connection.service"; then
+  exec sudo systemctl stop "$connection.service"
+fi
+
 resolved_drop_in="/run/systemd/resolved.conf.d/nable-private-access.conf"
 dns_cleanup_failed="no"
 

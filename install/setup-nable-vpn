@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  echo "Run setup-nable-vpn as your normal user." >&2
+  exit 1
+fi
+
+portal=https://enroll.nable.services/
+certificate=/etc/swanctl/x509/nable-private-access.crt
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+credential=/etc/credstore.encrypted/nable-private-access.conf
+
+enrolled() {
+  [[ -s /etc/swanctl/conf.d/nable-private-access.conf &&
+     -s /etc/swanctl/x509ca/nable-private-access-root.crt &&
+     -s /etc/swanctl/x509ca/nable-private-access-intermediate.crt &&
+     -s "$certificate" ]] &&
+    openssl x509 -in "$certificate" -checkend 0 -noout >/dev/null &&
+    sudo test -s /etc/swanctl/private/nable-private-access.key
+}
+
+if ! enrolled; then
+  echo "Sign in at $portal with your personal Nable account and download the Linux installer."
+  if [[ -s "$certificate" ]] && ! openssl x509 -in "$certificate" -checkend 0 -noout >/dev/null; then
+    echo "For renewal, move the old ~/.nable-vpn-<email> directory aside before enrolling again."
+  fi
+  if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] && command -v xdg-open >/dev/null; then
+    xdg-open "$portal" >/dev/null 2>&1 &
+  fi
+  # Never execute a file from Downloads just because it has the expected name.
+  read -r -p "Path to the downloaded nable-vpn-setup.sh (Enter to defer): " installer
+  if [[ -z "$installer" ]]; then
+    echo "Run ~/dotfiles/install/setup-nable-vpn when ready."
+    exit 0
+  fi
+  installer=${installer/#\~\//$HOME/}
+  # On a fresh installation step 4 hasn't enabled the resolver yet.
+  sudo systemctl start systemd-resolved.service
+  NABLE_PRIVATE_ACCESS_PATH=swanctl bash -- "$installer"
+  if ! enrolled; then
+    echo "Nable VPN enrollment is incomplete. Check the installer output." >&2
+    exit 1
+  fi
+fi
+
+openssl x509 -in "$certificate" -noout -enddate
+if ! openssl x509 -in "$certificate" -checkend $((14 * 86400)) -noout >/dev/null; then
+  echo "Renew your VPN certificate within 14 days at $portal"
+fi
+
+automatic=no
+if sudo test "$credential" -nt /etc/swanctl/private/nable-private-access.key; then
+  automatic=yes
+elif systemd-analyze has-tpm2 --quiet; then
+  echo "This encrypts any unprotected key in both the enrollment directory and /etc/swanctl."
+  read -r -p "Use TPM-backed automatic VPN startup on this machine? [y/N] " answer
+  if [[ ${answer,,} == y || ${answer,,} == yes ]]; then
+    "$here/lib/nable-vpn-credential"
+    automatic=yes
+  fi
+fi
+
+if [[ $automatic == yes ]]; then
+  # A boot service must never execute code from a user-writable checkout.
+  sudo install -Dm0755 "$here/lib/nable-private-access" /usr/local/libexec/nable-private-access
+  sudo install -Dm0644 "$here/lib/nable-private-access.service" /etc/systemd/system/nable-private-access.service
+  sudo install -Dm0644 "$here/lib/nable-credentials.conf" /etc/swanctl/nable-credentials.conf
+  sudo install -Dm0644 "$here/../home/.local/share/nable-private-access/resolved.conf" \
+    /usr/local/share/nable-private-access/resolved.conf
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now nable-private-access.service
+else
+  echo "Manual unlock selected. Run nable-private-access-connect after reboot."
+  if systemctl is-enabled --quiet nable-private-access.service 2>/dev/null; then
+    sudo systemctl disable --now nable-private-access.service
+  fi
+  "$HOME/.local/bin/nable-private-access-connect"
+fi
+
+# Node is installed in step 4, and the work checkout may not exist yet.
+client=.claude/skills/huly/scripts/huly.ts
+if [[ -f "$HOME/nable-solutions/$client" ]] && command -v node >/dev/null; then
+  cd "$HOME/nable-solutions"
+  node "$client" check || echo "VPN setup finished. Review the Huly check above."
+else
+  echo "Once Node and nable-solutions are installed, check Huly with:"
+  echo "cd ~/nable-solutions && node $client check"
+fi
