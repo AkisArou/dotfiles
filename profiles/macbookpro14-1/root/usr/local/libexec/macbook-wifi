@@ -1,0 +1,65 @@
+#!/usr/bin/bash
+# Leave the BCM4350 armed for WoWLAN. Recover only confirmed driver failures.
+set -euo pipefail
+
+port=/sys/devices/pci0000:00/0000:00:1d.0
+card=$port/0000:02:00.0
+rescan=$port/pci_bus/0000:02/rescan
+wifi=$card/net/wlan0
+[[ $(< /sys/class/dmi/id/product_name) == MacBookPro14,1 ]] || exit 0
+[[ -d $card && $(< "$card/vendor") == 0x14e4 && $(< "$card/device") == 0x43a3 ]] || exit 0
+
+# Leave the SSD and Thunderbolt buses alone.
+recover() {
+  [[ -w $card/remove && -w $rescan ]] || exit 1
+  echo "Rediscovering BCM4350 after $1"
+  # Keep RP09 active while it has no child, including between scan attempts.
+  if [[ $(< "$port/power/control") == auto ]]; then
+    trap 'echo auto > "$port/power/control"' EXIT
+    echo on > "$port/power/control"
+  fi
+  echo 1 > "$card/remove"
+  for ((i=0; i<12; i++)); do
+    sleep 1
+    [[ -d $card ]] || echo 1 > "$rescan"
+    [[ -d $wifi/phy80211 ]] && return 0
+  done
+  echo "BCM4350 did not recreate wlan0" >&2
+  exit 1
+}
+
+if [[ $1 == boot ]]; then
+  # The driver link can exist while the initial probe is still running.
+  [[ ! -d $wifi/phy80211 ]] || exit 0
+  sleep 10
+  log=$(journalctl -k -b -q --no-pager -o cat -g 'brcmf_chip_recognition|brcmf_pcie_probe') || exit 0
+  [[ $log == *'brcmf_chip_recognition: MMIO read failed: 0xffffffff'* &&
+     $log == *'brcmf_pcie_probe: failed 14e4:43a3'* ]] || exit 0
+  [[ ! -L $card/driver && ! -d $wifi ]] || exit 0
+  recover 'boot probe failure'
+  exit 0
+fi
+
+[[ -d $wifi/phy80211 && $card/driver -ef /sys/bus/pci/drivers/brcmfmac ]] || exit 0
+phy=phy$(< "$wifi/phy80211/index")
+cursor=/run/macbook-wifi/$phy
+journal=(journalctl -k -b -q --no-pager -o cat --cursor-file="$cursor")
+if [[ $1 == pre ]]; then
+  "${journal[@]}" -n 1 >/dev/null
+  exit 0
+fi
+
+[[ $1 == post && -s $cursor && ${SERVICE_RESULT:-} == success ]] || exit 0
+timeout_msg="ieee80211 $phy: brcmf_msgbuf_query_dcmd: Timeout on response"
+
+# Each read advances the cursor. Require a new timeout on the channel query.
+"${journal[@]}" | grep -F "$timeout_msg" >/dev/null || exit 0
+if timeout 6 iw dev wlan0 info | grep -E '^[[:space:]]+channel [0-9]' >/dev/null; then
+  exit 0
+fi
+sleep 1
+probe=$("${journal[@]}")
+[[ $probe == *"$timeout_msg"* && $probe == *"ieee80211 $phy: brcmf_cfg80211_get_channel: chanspec failed (-5)"* ]] || exit 0
+
+[[ $wifi/phy80211 -ef /sys/class/ieee80211/$phy ]] || exit 0
+recover 'repeated firmware timeouts on resume'

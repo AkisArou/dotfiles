@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# Alpine Ridge can disappear in S3, leaving xHCI waiting 65 seconds on resume.
+set -eu
+shopt -s nullglob
+
+port=/sys/devices/pci0000:00/0000:00:1c.4
+bridge=$port/0000:04:00.0
+rescan=$port/pci_bus/0000:04/rescan
+marker=/run/macbook-thunderbolt/detached
+
+# Rescanning can change the bus numbers of both controllers.
+controllers_ready() {
+  local devices=("$bridge"/0000:05:0?.0/0000:??:??.?)
+  (( ${#devices[@]} == 2 )) &&
+    [[ $(< "${devices[0]}/device") == 0x15d2 && -L ${devices[0]}/driver &&
+       $(< "${devices[1]}/device") == 0x15d4 && -L ${devices[1]}/driver ]]
+}
+
+case $1 in
+  pre)
+    [[ $(< /sys/class/dmi/id/product_name) == MacBookPro14,1 ]] || exit 0
+    [[ $(< /sys/power/mem_sleep) == *'[deep]'* && -w $rescan && -w $bridge/remove ]] || exit 0
+    [[ $(< "$bridge/vendor") == 0x8086 && $(< "$bridge/device") == 0x1578 ]] || exit 0
+
+    # Only detach the bare controller. USB 2 on the chipset is independent.
+    peripherals=(
+      /sys/bus/thunderbolt/devices/*-[1-9]*
+      "$bridge"/0000:05:02.0/0000:??:??.?/usb*/[0-9]*-[1-9]*
+    )
+    if (( ${#peripherals[@]} )) || ! controllers_ready; then
+      echo "Leaving the populated or unexpected Thunderbolt tree attached"
+      exit 0
+    fi
+
+    # ExecStopPost also runs if the suspend attempt fails.
+    : > "$marker"
+    echo 1 > "$bridge/remove"
+    sleep 1
+    ;;
+  post)
+    [[ -e $marker ]] || exit 0
+    # Wake only RP05 for discovery, then return it to its original policy.
+    if [[ $(< "$port/power/control") == auto ]]; then
+      trap 'echo auto > "$port/power/control"' EXIT
+      echo on > "$port/power/control"
+    fi
+    for delay in 0 2 2 2 2 2; do
+      sleep "$delay"
+      [[ -d $bridge ]] || echo 1 > "$rescan"
+      controllers_ready && exit 0
+    done
+    echo "Thunderbolt or USB controller missing after resume" >&2
+    exit 1
+    ;;
+esac

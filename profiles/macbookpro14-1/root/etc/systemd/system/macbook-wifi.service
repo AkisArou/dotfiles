@@ -1,0 +1,11 @@
+[Unit]
+Description=Recover the MacBook BCM4350 if probing failed at boot
+After=systemd-udev-trigger.service iwd.service
+ConditionPathExists=/sys/bus/pci/devices/0000:02:00.0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/bash /usr/local/libexec/macbook-wifi boot
+
+[Install]
+WantedBy=multi-user.target
