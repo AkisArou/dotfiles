@@ -34,6 +34,14 @@ for file in /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf /etc/mkinitcpio.d
 done
 
 printf '\n[Images on disk]\n'
+image_has() {
+    if grep -Fqx -e "$1" -e "/$1" -e "./$1" <<<"$files"; then
+        echo yes
+    else
+        echo no
+    fi
+}
+
 if (( ! $# )); then
     set -- /boot/initramfs-*.img /{boot,efi,boot/efi}/EFI/Linux/*.efi
 fi
@@ -56,11 +64,11 @@ for image in "$@"; do
     elif grep -Eq '(^|/)hooks/udev$' <<<"$files"; then
         kind=udev
     fi
-    early=no
-    if grep -Eq '(^|/)systemd-tpm2-setup-early.service$' <<<"$files"; then
-        early=yes
-    fi
-    printf 'initramfs=%s  early TPM unit present=%s\n' "$kind" "$early"
+    printf 'initramfs=%s  early TPM unit=%s  systemd-tpm2-generator=%s  tpm2.target=%s\n' \
+        "$kind" \
+        "$(image_has usr/lib/systemd/system/systemd-tpm2-setup-early.service)" \
+        "$(image_has usr/lib/systemd/system-generators/systemd-tpm2-generator)" \
+        "$(image_has usr/lib/systemd/system/tpm2.target)"
 done
 
 printf '\n[TPM services for this boot]\n'
@@ -81,6 +89,12 @@ systemctl show --no-pager -p Id -p LoadState -p ActiveState -p Result \
     }'
 
 printf '\n[Selected boot messages, if available]\n'
-journalctl -b --no-pager -o cat -u systemd-tpm2-setup-early.service \
-    -u systemd-pcrproduct.service -u "systemd-pcrlogin@$uid.service" |
-    awk '/NvPCRs can only|failed to initialize|is not initialized|ConditionSecurity=measured-os/ && !seen[$0]++'
+# Early initrd messages can lack a unit name, so also match the process identifiers.
+journalctl -b --no-pager -o cat \
+    SYSLOG_IDENTIFIER=systemd-tpm2-setup SYSLOG_IDENTIFIER=systemd-pcrextend + \
+    _SYSTEMD_UNIT=systemd-tpm2-setup-early.service _SYSTEMD_UNIT=systemd-pcrproduct.service \
+    "_SYSTEMD_UNIT=systemd-pcrlogin@$uid.service" |
+    awk '/udev has not processed|NvPCRs can only|failed to initialize|is not initialized/ ||
+         /NvPCRs initialized|NV index space is exhausted|ConditionSecurity=measured-os/ {
+             if (!seen[$0]++) print
+         }'

@@ -97,11 +97,13 @@ class BootTests(unittest.TestCase):
         self.assertIn('  uki\n', menu)
         subprocess.run(['grub-script-check'], input=menu, text=True, check=True)
 
-    def test_grub_reuses_uki_settings_once(self):
+    def test_grub_selects_regular_uki_and_reuses_settings_once(self):
         config = ETC / 'default/grub.d/90-dotfiles.cfg'
         source = config.read_text().replace('/etc/default/grub.d/90-dotfiles.cfg', str(config))
-        result = subprocess.check_output(['sh', '-ec', 'GRUB_CMDLINE_LINUX_DEFAULT="quiet zswap.enabled=1"\n'
-                                          + source * 2 + 'echo "$GRUB_CMDLINE_LINUX_DEFAULT"'], text=True)
+        result = subprocess.check_output([
+            'bash', '-ec', '. "$1"\nGRUB_DEFAULT=0\nGRUB_CMDLINE_LINUX_DEFAULT="quiet zswap.enabled=1"\n'
+            + source * 2 + '[[ "$GRUB_DEFAULT" == "${default_uki##*/}" ]]\necho "$GRUB_CMDLINE_LINUX_DEFAULT"',
+            'test', ETC / 'mkinitcpio.d/linux.preset'], text=True)
         options = (ETC / 'cmdline.d/90-dotfiles.conf').read_text().split()
         self.assertIn('mitigations=off', options)
         self.assertEqual(result.split(), ['quiet', *options])
