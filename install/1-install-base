@@ -109,10 +109,11 @@ packages=(
   "tree-sitter"
   "tree-sitter-cli-git"
   "udisks2" # Needed by fwupd
-  "unzip" # Needed by asdf
+  "unzip"   # Needed by asdf
   "update-grub"
   "vulkan-tools"
   "wget"
+  "wireless-regdb"
   "wol"
   "wpa_supplicant"
   "xdg-user-dirs"
@@ -127,7 +128,7 @@ if cpu_is_intel; then
   packages+=("intel-ucode")
 fi
 
-if (( ! headless )); then
+if ((! headless)); then
   packages+=(
     "alacritty"
     "android-studio"
