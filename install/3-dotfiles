@@ -49,10 +49,10 @@ fi
 bat cache --build
 
 # Restore as the normal user before step 4 starts services.
-if [[ -t 0 && -t 1 ]] && read -r "answer?Restore secrets from the private repo? [y/N] " &&
+if [[ -t 0 && -t 1 ]] && read -r "answer?Restore secrets and enroll this machine for hourly sync? [y/N] " &&
     [[ ${answer:l} == (y|yes) ]]; then
-  if ! "$repo_directory/install/secrets" pull; then
-    print -u2 "Dotfiles applied. Secrets restore did not finish. Retry with ./install/secrets pull."
+  if ! "$repo_directory/install/secrets" enroll; then
+    print -u2 "Dotfiles applied. Enrollment did not finish. Retry with ./install/secrets enroll."
     exit 1
   fi
 fi
