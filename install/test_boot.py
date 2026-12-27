@@ -22,11 +22,15 @@ class BootTests(unittest.TestCase):
         self.etc = self.root / 'etc'
         self.esp = self.enterContext(patch.object(link_root, 'subprocess'))
         self.esp.check_output.return_value = '/boot'
-        (self.root / 'boot/EFI/Linux').mkdir(parents=True)
+        (self.root / 'boot').mkdir()
+        (self.root / 'boot/vmlinuz-linux').touch()
+        self.module = self.root / 'usr/lib/grub/x86_64-efi/blsuki.mod'
+        self.module.parent.mkdir(parents=True)
+        self.module.touch()
         (self.etc / 'kernel').mkdir(parents=True)
         (self.etc / 'kernel/cmdline').write_text('root=UUID=local rw\n')
         (self.etc / 'grub.d').mkdir()
-        (self.etc / 'grub.d/15_uki').touch(mode=0o755)
+        (self.etc / 'grub.d/15_uki').write_text('  uki\n')
         self.base = self.etc / 'mkinitcpio.conf'
 
     def test_static_hooks_reproduce_arch_defaults_on_both_layouts(self):
@@ -50,7 +54,7 @@ class BootTests(unittest.TestCase):
         presets.mkdir()
         preset = ETC / 'mkinitcpio.d/linux.preset'
         (presets / 'linux.preset').symlink_to(preset)
-        (self.etc / 'kernel/cmdline').unlink()
+        (self.etc / 'kernel/cmdline').write_text('quiet\n')
         with self.assertRaisesRegex(ValueError, 'root='):
             link_root.check_boot_config(REPO, self.root)
         (self.etc / 'kernel/cmdline').write_text('root=UUID=local rw\n')
@@ -59,14 +63,39 @@ class BootTests(unittest.TestCase):
                         '&& "$default_uki" != "$fallback_uki" && "$fallback_options" == "-S autodetect" ]]',
                         'test', preset], check=True)
 
-    def test_wrong_esp_or_traditional_grub_stops_deployment(self):
+    def test_wrong_esp_or_missing_grub_package_stops_deployment(self):
         self.esp.check_output.return_value = '/efi'
         with self.assertRaisesRegex(ValueError, 'EFI system partition'):
             link_root.check_boot_config(REPO, self.root)
         self.esp.check_output.return_value = '/boot'
-        (self.etc / 'grub.d/10_linux').touch(mode=0o755)
+        self.module.unlink()
         with self.assertRaisesRegex(ValueError, 'GRUB'):
             link_root.check_boot_config(REPO, self.root)
+
+    def test_fresh_install_without_grub_or_uki_keeps_only_disk_options(self):
+        (self.etc / 'grub.d/15_uki').unlink()
+        (self.etc / 'grub.d/10_linux').touch(mode=0o755)
+        (self.etc / 'kernel/cmdline').unlink()
+        self.base.write_text('HOOKS=(base udev keymap consolefont block filesystems fsck)\n')
+        (self.root / 'proc').mkdir()
+        (self.root / 'proc/cmdline').write_text(
+            'BOOT_IMAGE=/vmlinuz-linux root=PARTUUID=local rw rootflags=subvol=@ '
+            'initrd=/initramfs-linux.img single zswap.enabled=1\n')
+        self.assertEqual(link_root.check_boot_config(REPO, self.root),
+                         'root=PARTUUID=local rw rootflags=subvol=@\n')
+        self.assertFalse((self.etc / 'kernel/cmdline').exists())
+
+    def test_secure_boot_requires_signing_plan(self):
+        flags = self.root / 'sys/firmware/efi/efivars'
+        flags.mkdir(parents=True)
+        (flags / 'SecureBoot-test').write_bytes(b'\x06\0\0\0\x01')
+        with self.assertRaisesRegex(ValueError, 'Secure Boot'):
+            link_root.check_boot_config(REPO, self.root)
+
+    def test_grub_generator_enables_native_uki_discovery(self):
+        menu = subprocess.check_output(['sh', REPO / 'install/lib/15_uki'], text=True)
+        self.assertIn('  uki\n', menu)
+        subprocess.run(['grub-script-check'], input=menu, text=True, check=True)
 
     def test_grub_reuses_uki_settings_once(self):
         config = ETC / 'default/grub.d/90-dotfiles.cfg'

@@ -1,0 +1,7 @@
+#!/bin/sh
+# GRUB imports the UKIs from the EFI system partition when the menu loads.
+cat <<'EOF'
+if [ "$grub_platform" = "efi" ]; then
+  uki
+fi
+EOF

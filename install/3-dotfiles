@@ -35,9 +35,29 @@ if (( ! headless )); then
   sudo systemd-hwdb update
   sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
 fi
+sudo mkdir -p /boot/EFI/Linux /boot/grub
 sudo mkinitcpio -P
-if [[ -f /etc/default/grub ]]; then
-  sudo grub-mkconfig -o /boot/grub/grub.cfg
+for image in /boot/EFI/Linux/arch-linux{,-fallback}.efi; do
+  sudo grub-file --is-x86_64-efi "$image"
+done
+
+# Use Archinstall's UKI generator when present. Traditional entries need
+# separate initramfs files, which the shared linux.preset does not produce.
+if [[ ! -e /etc/grub.d/15_uki ]]; then
+  sudo install -m755 "$repo_directory/install/lib/15_uki" /etc/grub.d/15_uki
+fi
+sudo chmod +x /etc/grub.d/15_uki
+if [[ -x /etc/grub.d/10_linux ]]; then
+  sudo chmod -x /etc/grub.d/10_linux
+fi
+sudo grub-mkconfig -o /boot/grub/grub.cfg
+sudo grep -Eq '^[[:space:]]*uki[[:space:]]*$' /boot/grub/grub.cfg
+
+# Register a new EFI loader only after the images and menu are ready.
+if ! sudo test -f /boot/grub/x86_64-efi/blsuki.mod ||
+   { ! sudo test -f /boot/EFI/ArchGRUB/grubx64.efi &&
+     ! sudo env LC_ALL=C bootctl status --no-pager | grep -Eq 'Product: GRUB '; }; then
+  sudo grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=ArchGRUB
 fi
 
 sudo python3 "$repo_directory/install/configure_hosts.py" \

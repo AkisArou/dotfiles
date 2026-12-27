@@ -19,13 +19,18 @@ def check_boot_config(repo, destination):
     if not policy.exists():
         return
     esp = subprocess.check_output(['bootctl', '--print-esp-path'], text=True).strip()
-    if esp != '/boot' or not (destination / 'boot/EFI/Linux').is_dir():
-        raise ValueError('The shared linux.preset requires the EFI system partition at /boot with EFI/Linux')
-    if not os.access(etc / 'grub.d/15_uki', os.X_OK) or os.access(etc / 'grub.d/10_linux', os.X_OK):
-        raise ValueError('Configure GRUB for UKI discovery before deploying the UKI-only preset')
-    local = etc / 'kernel/cmdline'
-    if not local.exists() or not re.search(r'(^|\s)root=\S+', local.read_text()):
-        raise ValueError('Set the local root= in /etc/kernel/cmdline before deploying UKI options')
+    if esp != '/boot':
+        raise ValueError('The shared linux.preset requires the EFI system partition at /boot')
+    if not (destination / 'boot/vmlinuz-linux').is_file():
+        raise ValueError('Install the standard linux kernel before deploying the shared preset')
+    if not (destination / 'usr/lib/grub/x86_64-efi/blsuki.mod').is_file():
+        raise ValueError('Run install/1-install-base to install GRUB with UKI support')
+    for flag in (destination / 'sys/firmware/efi/efivars').glob('SecureBoot-*'):
+        if flag.read_bytes()[-1:] != b'\0':
+            raise ValueError('Secure Boot is enabled. Configure signing before deploying unsigned UKIs.')
+    generator = etc / 'grub.d/15_uki'
+    if generator.exists() and not re.search(r'^\s*uki\s*$', generator.read_text(), re.M):
+        raise ValueError(f'Review the custom UKI generator in {generator}')
 
     def hooks(path):
         assignments = re.findall(r'^\s*HOOKS\+?=\(([^)]*)\)', path.read_text(), re.M)
@@ -41,9 +46,31 @@ def check_boot_config(repo, destination):
         if conf.name != policy.name and re.search(r'^\s*HOOKS\+?=', conf.read_text(), re.M):
             raise ValueError(f'Review competing hook settings in {conf}')
 
+    # A traditional Archinstall boot may have no persistent UKI command line.
+    # Keep only disk-related settings from this boot, never temporary boot flags.
+    local = etc / 'kernel/cmdline'
+    source = local if local.exists() else destination / 'proc/cmdline'
+    words = shlex.split(source.read_text(), comments=True)
+    roots = [arg for arg in words if arg.startswith('root=')]
+    if len(roots) != 1 or roots[0] == 'root=':
+        raise ValueError('Set the local root= in /etc/kernel/cmdline before deploying UKI options')
+    if not local.exists():
+        options = [arg for arg in words if arg in ('ro', 'rw', 'rootwait') or arg.startswith(
+            ('root=', 'rootfstype=', 'rootflags=', 'rootdelay=', 'resume=', 'resume_offset='))]
+        if any(' ' in arg for arg in options):
+            raise ValueError('Set quoted disk options explicitly in /etc/kernel/cmdline')
+        return ' '.join(options) + '\n'
+
 
 def install_root(repo, *, dry_run=False, headless=False, destination=Path('/'), planned_links=None):
-    check_boot_config(repo, destination)
+    cmdline = check_boot_config(repo, destination)
+    if cmdline:
+        local = destination / 'etc/kernel/cmdline'
+        print(f'Create {local} from the running system’s disk options')
+        if not dry_run:
+            local.parent.mkdir(parents=True, exist_ok=True)
+            with local.open('x') as stream:
+                stream.write(cmdline)
     deploy(repo / 'root', destination, dry_run=dry_run, headless=headless,
            planned_links=planned_links)
     model_file = Path('/sys/class/dmi/id/product_name')
