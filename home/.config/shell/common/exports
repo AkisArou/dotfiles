@@ -1,13 +1,19 @@
 #!/usr/bin/zsh
 
-if [[ -f $HOME/.env ]]; then
-  if [[ $- == *a* ]]; then
-    source "$HOME/.env"
-  else
-    set -a
-    source "$HOME/.env"
-    set +a
-  fi
+# The hourly sync writes literal settings. Never execute them as shell code.
+if [[ -f $HOME/.env && ! -L $HOME/.env ]]; then
+  while IFS= read -r _setting || [[ -n $_setting ]]; do
+    case $_setting in
+      DESKTOP_MAC=*|LAPTOP_MAC=*|MACBOOK_MAC=*|FRAMEWORK_MAC=*|HULY_URL=*|HULY_WORKSPACE=*)
+        _value=${_setting#*=}
+        case $_value in
+          \"*\"|\'*\') _value=${_value:1:${#_value}-2} ;;
+        esac
+        export "${_setting%%=*}=$_value"
+        ;;
+    esac
+  done < "$HOME/.env"
+  unset _setting _value
 fi
 
 export QT_QPA_PLATFORMTHEME=qt6ct

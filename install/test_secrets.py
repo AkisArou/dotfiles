@@ -2,10 +2,12 @@
 
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -26,6 +28,7 @@ class SecretsTests(unittest.TestCase):
         self.second = self.root / "second"
         self.token = ".config/nable/expo/token"
         self.files = {name: "fixture-" + name for name in helper["FILES"]}
+        self.files[".env"] = 'HULY_WORKSPACE="test workspace"\n'
         self.output = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         stack.enter_context(patch.dict(os.environ, {
             "HOME": str(self.root), "PATH": os.environ["PATH"],
@@ -65,7 +68,8 @@ class SecretsTests(unittest.TestCase):
         self.sync(self.first, "sync")
         self.recovery, saved = {}, self.recovery
         (self.first / self.token).write_text("rotated")
-        (self.first / ".env").write_text("new env")
+        updated = self.files[".env"] + 'MACBOOK_MAC="02:00:00:00:00:01"\n'
+        (self.first / ".env").write_text(updated)
         self.sync(self.first, "push")
         token = self.second / self.token
         token.write_text("local edit")
@@ -76,7 +80,8 @@ class SecretsTests(unittest.TestCase):
         self.sync(self.second, "sync")
         self.assertEqual(token.read_text(), "rotated")
         self.assertEqual(token.stat().st_mode & 0o777, 0o600)
-        self.assertEqual((self.second / ".env").read_text(), self.files[".env"])
+        self.assertEqual((self.second / ".env").read_text(), updated)
+        self.assertEqual((self.second / ".env").stat().st_mode & 0o777, 0o600)
         with patch.object(store, "checkout", side_effect=AssertionError):
             self.sync(self.second, "sync")
         token.write_text("next token")
@@ -84,9 +89,49 @@ class SecretsTests(unittest.TestCase):
         self.recovery = saved
         recovered = self.root / "recovered"
         self.sync(recovered, "enroll")
-        self.assertEqual((recovered / ".env").read_text(), "new env")
+        self.assertEqual((recovered / ".env").read_text(), updated)
         self.assertEqual((recovered / self.token).read_text(), "next token")
         self.assertNotIn("next token", self.output.getvalue())
+
+    def test_timer_applies_previously_skipped_env_but_preserves_edits(self):
+        self.sync(self.first, "enroll")
+        self.sync(self.second, "enroll")
+        new = 'HULY_WORKSPACE="updated"'
+        (self.first / ".env").write_text(new)
+        self.sync(self.first, "push")
+        marker = self.second / "state/last.json"
+        old = json.loads(marker.read_text())
+        old["env"] = old["files"].pop(".env")
+        old["commit"] = json.loads((self.first / "state/last.json").read_text())["commit"]
+        marker.write_text(json.dumps(old))
+        env = self.second / ".env"
+        env.write_text("HULY_WORKSPACE=local")
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            self.sync(self.second, "sync")
+        self.assertEqual(env.read_text(), "HULY_WORKSPACE=local")
+        env.write_text(self.files[".env"])
+        self.sync(self.second, "sync")
+        self.assertEqual(env.read_text(), new)
+
+    def test_env_is_limited_to_literal_settings(self):
+        for value in ("PATH=/tmp", "HULY_URL=$(id)", 'HULY_URL="x"; id',
+                      "MACBOOK_MAC=invalid", "HULY_URL=a\nHULY_URL=b"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                helper["validate"]({**self.files, ".env": value})
+
+    def test_shell_reads_data_without_evaluating_it(self):
+        exports = Path(__file__).resolve().parents[1] / "home/.config/shell/common/exports"
+        (self.root / ".env").write_text(
+            'HULY_WORKSPACE="test workspace"\nHULY_URL="$(touch executed)"\n'
+            'UNEXPECTED=yes\nMACBOOK_MAC=02:00:00:00:00:01'
+        )
+        for shell in ("bash", "zsh"):
+            with self.subTest(shell=shell):
+                subprocess.run([shell, "-fc", """
+                    source "$1"
+                    [[ $HULY_WORKSPACE == 'test workspace' && $HULY_URL == '$(touch executed)' &&
+                       $MACBOOK_MAC == 02:00:00:00:00:01 && -z $UNEXPECTED && ! -e executed ]]
+                """, shell, exports], cwd=self.root, check=True)
 
     def test_unauthenticated_change_and_rollback_are_rejected(self):
         self.sync(self.first, "enroll")
