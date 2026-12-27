@@ -1,0 +1,12 @@
+[Unit]
+Description=Arm Wi-Fi magic packet wake before sleep
+Before=sleep.target
+ConditionPathExists=/sys/class/net/wlan0/phy80211/index
+
+[Service]
+Type=oneshot
+ExecStart=:/usr/bin/sh -ec 'iw phy "phy$(cat /sys/class/net/wlan0/phy80211/index)" wowlan enable magic-packet'
+ExecStart=/usr/bin/sh -ec 'echo enabled > /sys/class/net/wlan0/device/power/wakeup'
+
+[Install]
+WantedBy=sleep.target

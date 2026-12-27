@@ -32,8 +32,20 @@ fv() {
   nvim "$file" || return
 }
 
-wake-desktop() {
-  wol "$DESKTOP_MAC"
+wake-server() {
+  local mac
+  case ${1:-} in
+    desktop|arch-desktop) mac=${DESKTOP_MAC:-} ;;
+    laptop|arch-laptop|laptop-server) mac=${LAPTOP_MAC:-} ;;
+    macbook|arch-macbook) mac=${MACBOOK_MAC:-} ;;
+    framework|arch-framework) mac=${FRAMEWORK_MAC:-} ;;
+    *) echo "Usage: wake-server {desktop|laptop|macbook|framework}" >&2; return 2 ;;
+  esac
+  if [[ -z $mac ]]; then
+    echo "Missing wake address for $1 in ~/.env" >&2
+    return 1
+  fi
+  wol "$mac" >/dev/null
 }
 
 sus-desktop() {

@@ -1,0 +1,26 @@
+#!/usr/bin/zsh
+
+# Use the current terminal from the CLI, or launch the requested Sway/i3 terminal.
+server=${1#arch-}
+[[ $server == laptop-server ]] && server=laptop
+case $server in
+  desktop|laptop|macbook|framework) target=arch-$server ;;
+  *) print -u2 'Usage: ssh-server {desktop|laptop|macbook|framework} [terminal]'; exit 2 ;;
+esac
+if [[ -n ${2:-} ]]; then
+  export FOOT_REMOTE_HOST=$target NO_TMUX_AUTO_ATTACH=1
+  exec "$2" -e "$0" "$server"
+fi
+
+source "$HOME/.config/shell/common/functions"
+address=$(ssh -G -T "$target" | awk '$1 == "hostname" {print $2; exit}')
+if [[ -n $address ]] && ! ping -c1 -W1 "$address" &>/dev/null; then
+  print "Waking $target and waiting for SSH..."
+  for attempt in 1 2 3; do
+    wake-server "$server" || break
+    sleep 1
+  done
+fi
+
+# Wi-Fi can start responding before sshd is ready.
+exec ssh -o ConnectionAttempts=60 -o ConnectTimeout=3 "$target"

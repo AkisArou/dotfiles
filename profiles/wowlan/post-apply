@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+command -v iw >/dev/null || sudo pacman -S --needed iw
+sudo systemctl daemon-reload
+sudo systemctl start wowlan.service
+sudo systemctl enable wowlan.service

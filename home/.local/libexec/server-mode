@@ -1,0 +1,35 @@
+#!/usr/bin/zsh -f
+set -eu
+
+# Both bars show the mode name. Build it from the same hosts as the bindings.
+case $1 in
+  sway) bind='bindsym --to-code' ;;
+  i3)   bind=bindsym ;;
+  *)    exit 2 ;;
+esac
+
+labels=()
+bindings=()
+for label in Desktop Laptop MacBook Framework; do
+  server=${label:l}
+  [[ arch-$server == ${HOST%%.*} ]] && continue
+  labels+=("$label[1] $label")
+  bindings+=("  $bind $server[1] mode \"default\", exec --no-startup-id ~/.local/bin/ssh-server $server \$term")
+done
+
+# 'include' expands this command to a filename on each config reload.
+mode="${(j: · :)labels} · Esc Cancel"
+dir=${XDG_RUNTIME_DIR:-$HOME/.cache}
+mkdir -p "$dir"
+file="$dir/$1-server-mode.conf"
+tmp=$(mktemp "$file.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+{
+  print -r -- "bindsym \$mod+Shift+Return mode \"$mode\""
+  print -r -- "mode \"$mode\" {"
+  print -rl -- "${bindings[@]}"
+  print -r -- '  bindsym Escape mode "default"'
+  print -r -- '}'
+} > "$tmp"
+mv -fT -- "$tmp" "$file"
+print -r -- "$file"

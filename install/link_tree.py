@@ -22,9 +22,10 @@ DEPLOYMENT_RULES = {
             '.config/mimeapps.list', '.config/picom', '.config/pipewire', '.config/polybar',
             '.config/qt6ct', '.config/rofi', '.config/sway', '.config/waybar',
             '.config/wireplumber', '.config/xorg',
-            '.local/bin/brave-launch', '.local/bin/ssh-desktop',
+            '.local/bin/brave-launch',
             '.local/bin/start-genymotion-emulator', '.local/bin/wake-gpu',
             '.local/libexec/browser_paths.py', '.local/libexec/configure-brave',
+            '.local/libexec/server-mode',
             '.local/share/applications', '.local/share/backgrounds', '.local/share/brave',
         },
         'merge': {
