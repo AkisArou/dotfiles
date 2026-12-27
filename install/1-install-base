@@ -126,6 +126,8 @@ packages=(
 
 if cpu_is_intel; then
   packages+=("intel-ucode")
+elif cpu_is_amd; then
+  packages+=("amd-ucode")
 fi
 
 if ((! headless)); then

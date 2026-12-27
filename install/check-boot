@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Read-only Arch boot comparison. Optional arguments select specific initramfs or UKI files.
+set -o pipefail
+shopt -s nullglob
+export LC_ALL=C SYSTEMD_COLORS=0
+
+printf 'Kernel %s\n' "$(uname -r)"
+pacman -Q mkinitcpio systemd 2>&1
+bootctl status --no-pager 2>/dev/null |
+    awk '/^[[:space:]]*(Secure Boot|TPM2 Support|Measured UKI|Measured OS|Product|Stub):/ {sub(/^ +/, ""); print}'
+printf 'TPM2 available: '
+systemd-analyze has-tpm2 2>/dev/null | sed -n '1p'
+systemd-analyze condition 'ConditionSecurity=measured-os' 2>&1 | grep 'ConditionSecurity='
+
+printf '\n[Shared kernel settings]\n'
+for file in /proc/cmdline /etc/kernel/cmdline /etc/cmdline.d/*.conf; do
+    [[ -r $file ]] || continue
+    awk 'BEGIN {printf "%s", ARGV[1]}
+         !/^#/ {for (i=1; i<=NF; i++)
+             if ($i ~ /^(mitigations|transparent_hugepage|nowatchdog|zswap\.enabled|asus_wmi\.fnlock_default)(=|$)/)
+                 printf " %s", $i}
+         END {print ""}' "$file"
+done
+
+printf '\n[Configured hooks and preset overrides]\n'
+# Display assignments, never execute config files.
+for file in /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf /etc/mkinitcpio.d/*.preset; do
+    awk '{sub(/#.*/, "")}
+         /^[[:space:]]*HOOKS\+?=/{hooks=1}
+         hooks || /^[[:space:]]*(PRESETS|[[:alnum:]_]+_(config|image|uki))=/ {
+             print FILENAME, $0
+             if (/\)/) hooks=0
+         }' "$file"
+done
+
+printf '\n[Images on disk]\n'
+if (( ! $# )); then
+    set -- /boot/initramfs-*.img /{boot,efi,boot/efi}/EFI/Linux/*.efi
+fi
+if (( ! $# )); then
+    echo 'No images visible. Run with sudo for restricted /boot or pass an image path.'
+fi
+for image in "$@"; do
+    printf '%s  ' "$image"
+    if [[ ! -r $image ]]; then
+        echo 'unreadable'
+        continue
+    fi
+    if ! files=$(lsinitcpio -n -l "$image"); then
+        echo 'inspection failed'
+        continue
+    fi
+    kind=unknown
+    if grep -Eq '(^|/)usr/lib/systemd/systemd$' <<<"$files"; then
+        kind=systemd
+    elif grep -Eq '(^|/)hooks/udev$' <<<"$files"; then
+        kind=udev
+    fi
+    early=no
+    if grep -Eq '(^|/)systemd-tpm2-setup-early.service$' <<<"$files"; then
+        early=yes
+    fi
+    printf 'initramfs=%s  early TPM unit present=%s\n' "$kind" "$early"
+done
+
+printf '\n[TPM services for this boot]\n'
+uid=${SUDO_UID:-$UID}
+systemctl show --no-pager -p Id -p LoadState -p ActiveState -p Result \
+    -p ConditionResult -p ConditionTimestampMonotonic \
+    systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
+    systemd-pcrproduct.service "systemd-pcrlogin@$uid.service" |
+    awk -v RS='' -F '\n' '{
+        for (i=1; i<=NF; i++) {split($i,p,"="); v[p[1]]=p[2]}
+        status=v["ActiveState"]
+        if (v["LoadState"]!="loaded") status=v["LoadState"]
+        else if (status=="failed") status=status " (" v["Result"] ")"
+        else if (status=="inactive" && v["ConditionTimestampMonotonic"]+0 && v["ConditionResult"]=="no")
+            status="skipped (condition unmet)"
+        print v["Id"], status
+        delete v
+    }'
+
+printf '\n[Selected boot messages, if available]\n'
+journalctl -b --no-pager -o cat -u systemd-tpm2-setup-early.service \
+    -u systemd-pcrproduct.service -u "systemd-pcrlogin@$uid.service" |
+    awk '/NvPCRs can only|failed to initialize|is not initialized|ConditionSecurity=measured-os/ && !seen[$0]++'

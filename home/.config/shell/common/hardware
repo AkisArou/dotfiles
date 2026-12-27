@@ -4,6 +4,10 @@ cpu_is_intel() {
   grep -qm1 '^vendor_id[[:space:]]*:.*GenuineIntel' /proc/cpuinfo
 }
 
+cpu_is_amd() {
+  grep -qm1 '^vendor_id[[:space:]]*:.*AuthenticAMD' /proc/cpuinfo
+}
+
 gpu_has_amd() {
   lspci | grep -Eqi '(vga|3d|display).*amd'
 }

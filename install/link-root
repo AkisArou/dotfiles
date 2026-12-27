@@ -4,17 +4,55 @@
 import argparse
 from pathlib import Path
 import os
+import re
+import shlex
+import subprocess
 import sys
 
 from link_tree import backup, deploy, replace_link
 
 
+def check_boot_config(repo, destination):
+    """Validate the boot layout before replacing any system files."""
+    etc = destination / 'etc'
+    policy = repo / 'root/etc/mkinitcpio.conf.d/95-systemd.conf'
+    if not policy.exists():
+        return
+    esp = subprocess.check_output(['bootctl', '--print-esp-path'], text=True).strip()
+    if esp != '/boot' or not (destination / 'boot/EFI/Linux').is_dir():
+        raise ValueError('The shared linux.preset requires the EFI system partition at /boot with EFI/Linux')
+    if not os.access(etc / 'grub.d/15_uki', os.X_OK) or os.access(etc / 'grub.d/10_linux', os.X_OK):
+        raise ValueError('Configure GRUB for UKI discovery before deploying the UKI-only preset')
+    local = etc / 'kernel/cmdline'
+    if not local.exists() or not re.search(r'(^|\s)root=\S+', local.read_text()):
+        raise ValueError('Set the local root= in /etc/kernel/cmdline before deploying UKI options')
+
+    def hooks(path):
+        assignments = re.findall(r'^\s*HOOKS\+?=\(([^)]*)\)', path.read_text(), re.M)
+        if len(assignments) != 1:
+            raise ValueError(f'Review custom HOOKS in {path} before deploying')
+        return set(shlex.split(assignments[0]))
+
+    supported = hooks(policy) | {'udev', 'keymap', 'consolefont'}
+    extra = hooks(etc / 'mkinitcpio.conf') - supported
+    if extra:
+        raise ValueError(f'Preserve local initramfs hooks before deploying: {" ".join(sorted(extra))}')
+    for conf in (etc / 'mkinitcpio.conf.d').glob('*.conf'):
+        if conf.name != policy.name and re.search(r'^\s*HOOKS\+?=', conf.read_text(), re.M):
+            raise ValueError(f'Review competing hook settings in {conf}')
+
+
 def install_root(repo, *, dry_run=False, headless=False, destination=Path('/'), planned_links=None):
+    check_boot_config(repo, destination)
     deploy(repo / 'root', destination, dry_run=dry_run, headless=headless,
            planned_links=planned_links)
     model_file = Path('/sys/class/dmi/id/product_name')
     model = model_file.read_text().strip() if model_file.exists() else ''
-    console = 'asus-expertbook.conf' if model == 'ASUS EXPERTBOOK P5405CSA' else 'desktop.conf'
+    expertbook = model == 'ASUS EXPERTBOOK P5405CSA'
+    if expertbook:
+        deploy(repo / 'profiles/asus-expertbook/root/etc/cmdline.d/91-asus-expertbook.conf',
+               destination / 'etc/cmdline.d/91-asus-expertbook.conf', dry_run=dry_run, default_copy_mode=0o644)
+    console = 'asus-expertbook.conf' if expertbook else 'desktop.conf'
     deploy(repo / 'root/etc/vconsole' / console,
            destination / 'etc/vconsole.conf', dry_run=dry_run)
 
@@ -40,6 +78,6 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'System deployment failed: {error}', file=sys.stderr)
         sys.exit(1)

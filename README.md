@@ -29,6 +29,8 @@ cd ~/dotfiles
 
 For a **headless** machine, skip step 2 and add `--headless` to steps 1, 3 and 4.
 
+`./install/3-dotfiles` applies the [boot configuration](install/boot.md).
+
 ## Profiles
 
 Run `./install/apply-profile laptop-server` to keep a laptop awake with the lid closed.

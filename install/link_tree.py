@@ -50,6 +50,11 @@ DEPLOYMENT_RULES = {
             'usr/share/chromium',
         },
         'copy': {
+            # Kernel package hooks may run without the user's home mounted.
+            'etc/mkinitcpio.d': 0o644,
+            'etc/mkinitcpio.conf.d': 0o644,
+            'etc/cmdline.d': 0o644,
+            'etc/default/grub.d': 0o644,
             'etc/locale.gen': 0o644,
             'etc/pacman.conf': 0o644,
             'etc/strongswan.d': 0o644,
