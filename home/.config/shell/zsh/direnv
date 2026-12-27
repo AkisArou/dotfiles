@@ -1,0 +1,25 @@
+(( $+commands[direnv] )) || return 0
+
+# A parent session may still have the old global exports.
+[[ -n $DIRENV_DIFF ]] || unset EXPO_TOKEN SENTRY_AUTH_TOKEN
+
+_dotfiles_nable_env() {
+  local repo="$HOME/nable-solutions" template="$HOME/.config/direnv/nable.envrc"
+  local exclude="$repo/.git/info/exclude"
+  [[ $PWD == "$repo" || $PWD == "$repo/"* ]] || return 0
+  [[ -d $repo/.git && ! -L $repo && ! -L $repo/.git ]] || return 0
+  [[ ! -e $repo/.envrc && ! -L $repo/.envrc && -f $template ]] || return 0
+
+  # Keep the link local to this clone. Only approve the link we just created.
+  [[ -d $repo/.git/info && ! -L $repo/.git/info && ! -L $exclude ]] || return 0
+  if ! grep -qxF '/.envrc' "$exclude" 2>/dev/null; then
+    print -r -- $'\n/.envrc' >> "$exclude" || return 1
+  fi
+  ln -sT -- "$template" "$repo/.envrc" || return 1
+  [[ $repo/.envrc -ef $template ]] && direnv allow "$repo"
+}
+
+# Run before direnv on the first cd, even when the clone came after installation.
+eval "$(direnv hook zsh)"
+chpwd_functions=(_dotfiles_nable_env ${chpwd_functions:#_dotfiles_nable_env})
+_dotfiles_nable_env

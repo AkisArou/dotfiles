@@ -45,6 +45,7 @@ packages=(
   "clang"
   "cmake"
   "curl"
+  "direnv"
   "dnsmasq"
   "docker"
   "docker-compose"

@@ -24,7 +24,7 @@ class SecretsTests(unittest.TestCase):
         self.git = self.root / "backup.git"
         self.first = self.root / "first"
         self.second = self.root / "second"
-        self.token = helper["SYNC_FILES"][0]
+        self.token = ".config/nable/expo/token"
         self.files = {name: "fixture-" + name for name in helper["FILES"]}
         self.output = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         stack.enter_context(patch.dict(os.environ, {
