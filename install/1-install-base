@@ -31,6 +31,7 @@ fi
 packages=(
   "7zip"
   "acpi"
+  "age"
   "asdf-vm"
   "audit"
   "avahi"
@@ -185,8 +186,6 @@ elif gpu_has_intel; then
     "vulkan-intel"
   )
 fi
-
-~/dotfiles/install/create-template-env
 
 # Install required packages
 install_packages "${packages[@]}"

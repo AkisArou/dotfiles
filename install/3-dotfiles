@@ -48,4 +48,13 @@ if systemctl is-active --quiet systemd-resolved.service; then
 fi
 bat cache --build
 
+# Restore as the normal user before step 4 starts services.
+if [[ -t 0 && -t 1 ]] && read -r "answer?Restore secrets from the private repo? [y/N] " &&
+    [[ ${answer:l} == (y|yes) ]]; then
+  if ! "$repo_directory/install/secrets" pull; then
+    print -u2 "Dotfiles applied. Secrets restore did not finish. Retry with ./install/secrets pull."
+    exit 1
+  fi
+fi
+
 print_success "DONE!"

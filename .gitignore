@@ -14,7 +14,7 @@ debug
 home/.config/nvim/data
 .netrwhist
 home/.config/vim/sessions/
-~/.env
+.env
 *.o
 *.orig
 src/st/st
