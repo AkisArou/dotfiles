@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+
+set -e
+
+bootstrap() {
+  local repo=git@github.com:AkisArou/dotfiles.git
+  local destination="$HOME/dotfiles"
+
+  if (( EUID == 0 )); then
+    echo "Run as your normal user. The installer uses sudo for pacman." >&2
+    return 1
+  fi
+  if [[ -e "$destination" || -L "$destination" ]]; then
+    echo "$destination already exists. Leaving it unchanged." >&2
+    return 1
+  fi
+
+  sudo pacman -S --needed git openssh github-cli
+
+  if ! gh auth status --hostname github.com >/dev/null 2>&1 ||
+     ! git ls-remote "$repo" HEAD >/dev/null; then
+    echo "Choose to generate or upload this machine's SSH key when prompted."
+    gh auth login --hostname github.com --git-protocol ssh --web
+  fi
+
+  git clone "$repo" "$destination"
+  echo 'Continue with cd ~/dotfiles && ./install/0-preconfig'
+}
+
+# Keep pacman and GitHub's interactive prompts on the terminal when piped from curl.
+bootstrap </dev/tty

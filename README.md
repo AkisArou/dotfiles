@@ -18,6 +18,8 @@ This is the configuration of my Arch linux and other useful programs
 ## Installation
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/AkisArou/dotfiles/main/install/bootstrap | bash
+cd ~/dotfiles
 ./install/0-preconfig
 ./install/1-install-base
 ./install/2-install-sway  # or ./install/2-install-i3

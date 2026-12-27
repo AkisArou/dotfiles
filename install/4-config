@@ -94,7 +94,7 @@ docker context use default
 docker compose version
 
 print_info "Cloning the signalbox SDK..."
-# A private repository: it clones once this machine's SSH key is on GitHub (ssh-gen).
+# The bootstrap registers this machine's SSH key with GitHub.
 if [ ! -d "$HOME/Projects/signalbox" ]; then
   git clone git@github.com:AkisArou/signalbox.git "$HOME/Projects/signalbox" ||
     echo "the signalbox SDK did not clone; add this machine's SSH key to GitHub, clone it to ~/Projects/signalbox, then run sbn update"
@@ -136,17 +136,6 @@ print_info "Installing tmp plugins..."
 if (( ! headless )); then
   print_info "Removing thunar extra desktop files..."
   sudo rm -rf /usr/share/applications/{thunar-bulk-rename.desktop,thunar-settings.desktop}
-fi
-
-print_info "Setting up git remote..."
-if ! remote_url=$(git -C "$HOME/dotfiles" remote get-url origin 2>/dev/null); then
-  echo "No remote 'origin' configured. Adding SSH origin..."
-  git -C "$HOME/dotfiles" remote add origin git@github.com:AkisArou/dotfiles.git
-elif [[ "$remote_url" != git@github.com:AkisArou/dotfiles.git ]]; then
-  echo "Switching dotfiles origin to SSH..."
-  git -C "$HOME/dotfiles" remote set-url origin git@github.com:AkisArou/dotfiles.git
-else
-  echo "Dotfiles origin is already configured via SSH."
 fi
 
 print_success "DONE!"
