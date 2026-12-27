@@ -1,3 +1,6 @@
+-- Keep vim.pack's bookkeeping in machine-local state.
+vim.o.packlockfile = vim.fs.joinpath(vim.fn.stdpath("state"), "nvim-pack-lock.json")
+
 ---@param plugin_name string
 ---@param command string[]
 local function build_plugin(plugin_name, command)

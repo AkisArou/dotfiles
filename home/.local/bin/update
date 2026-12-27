@@ -12,7 +12,6 @@ echo
 
 nvim --headless \
   -c "lua Delete_unused_packs()" \
-  -c "!rm -rf ~/.config/nvim/nvim-pack-lock.json" \
   -c "lua vim.pack.update(nil, { force = true })" \
   -c "quit"
 echo
