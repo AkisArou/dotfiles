@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --subsystem-match=leds --sysname-match=chromeos:white:power --settle

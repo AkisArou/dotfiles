@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="chromeos:white:power", ATTR{brightness}="0"

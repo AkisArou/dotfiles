@@ -33,4 +33,6 @@ For a **headless** machine, skip step 2 and add `--headless` to steps 1, 3 and 4
 
 ## Profiles
 
+Run `./install/apply-profile framework-laptop` to turn off the Framework power button LED immediately and at boot. The charging LEDs and keyboard backlight are unchanged.
+
 Run `./install/apply-profile laptop-server` to keep a laptop awake with the lid closed.
