@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+sudo systemctl restart systemd-vconsole-setup.service
+../../install/lib/rebuild-ukis
+sudo grub-mkconfig -o /boot/grub/grub.cfg
+sudo grep -Eq '^[[:space:]]*uki[[:space:]]*$' /boot/grub/grub.cfg

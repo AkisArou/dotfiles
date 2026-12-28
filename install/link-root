@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy root/ and the console configuration for this machine."""
+"""Deploy shared system files from root/."""
 
 import argparse
 from pathlib import Path
@@ -73,15 +73,6 @@ def install_root(repo, *, dry_run=False, headless=False, destination=Path('/'), 
                 stream.write(cmdline)
     deploy(repo / 'root', destination, dry_run=dry_run, headless=headless,
            planned_links=planned_links)
-    model_file = Path('/sys/class/dmi/id/product_name')
-    model = model_file.read_text().strip() if model_file.exists() else ''
-    expertbook = model == 'ASUS EXPERTBOOK P5405CSA'
-    if expertbook:
-        deploy(repo / 'profiles/asus-expertbook/root/etc/cmdline.d/91-asus-expertbook.conf',
-               destination / 'etc/cmdline.d/91-asus-expertbook.conf', dry_run=dry_run, default_copy_mode=0o644)
-    console = 'asus-expertbook.conf' if expertbook else 'desktop.conf'
-    deploy(repo / 'root/etc/vconsole' / console,
-           destination / 'etc/vconsole.conf', dry_run=dry_run)
 
     # DNS state belongs to systemd-resolved, outside the repository tree.
     resolver = destination / 'etc/resolv.conf'

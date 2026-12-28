@@ -14,9 +14,16 @@ For a new Archinstall installation, boot in UEFI mode, mount the EFI system part
 | [15_uki](lib/15_uki) | Supply GRUB's native UKI discovery command if Archinstall did not already provide it. The traditional `10_linux` generator is disabled because this preset only builds UKIs. |
 | [90-dotfiles.conf for the kernel](../root/etc/cmdline.d/90-dotfiles.conf) | Add the four shared arguments to the local `/etc/kernel/cmdline`. Keep the machine's `root=`, filesystem and disk identifiers outside Git. |
 | [90-dotfiles.cfg](../root/etc/default/grub.d/90-dotfiles.cfg) | Select `arch-linux.efi` by ID so menu order cannot make the fallback the default. Preserve the framebuffer and reuse the shared options for GRUB's Linux command line. |
-| [ExpertBook kernel options](../profiles/asus-expertbook/root/etc/cmdline.d/91-asus-expertbook.conf) | Add the Fn-lock option automatically on the ASUS ExpertBook. The [GRUB override](../root/etc/default/grub.d/91-asus-expertbook.cfg) also sets its display resolution. |
 
 The kernel options disable optional CPU vulnerability mitigations (`mitigations=off`), limit transparent huge pages to advised mappings (`transparent_hugepage=madvise`), disable lockup detectors (`nowatchdog`) and turn off zswap (`zswap.enabled=0`). The [kernel documentation](https://docs.kernel.org/admin-guide/kernel-parameters.html) describes the security trade-off of disabling mitigations.
+
+## Device profiles
+
+After the shared installation, run `./install/apply-profile` with one [device profile](../README.md#profiles). The installer copies its `root/etc/vconsole.conf` to `/etc/vconsole.conf`. The hook reloads the virtual console and [rebuilds both UKIs](lib/rebuild-ukis) so `sd-vconsole` can load the font during early boot. The GRUB menu uses a separate font.
+
+Only `asus-expertbook` installs the [Fn-lock option](../profiles/asus-expertbook/root/etc/cmdline.d/91-asus-expertbook.conf) and [GRUB override](../profiles/asus-expertbook/root/etc/default/grub.d/91-asus-expertbook.cfg), then regenerates the GRUB menu. Profiles are additive. Applying another profile leaves unrelated files from earlier profiles in place.
+
+**Upgrading an existing machine** — If `/etc/vconsole.conf` still points into the old `root/etc/vconsole/` directory, apply the matching profile after pulling and before the next image rebuild. On other hardware, `desktop` preserves the old default font. The old shared `/etc/default/grub.d/91-asus-expertbook.cfg` is inactive on non-ASUS machines and can be archived there.
 
 ## Installation and verification
 

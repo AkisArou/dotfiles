@@ -1,11 +1,14 @@
 """Test the permanent boot policy in temporary trees without building images."""
 import importlib.machinery
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from link_tree import deploy
 
 REPO = Path(__file__).resolve().parents[1]
 ETC = REPO / 'root/etc'
@@ -96,6 +99,51 @@ class BootTests(unittest.TestCase):
         menu = subprocess.check_output(['sh', REPO / 'install/lib/15_uki'], text=True)
         self.assertIn('  uki\n', menu)
         subprocess.run(['grub-script-check'], input=menu, text=True, check=True)
+
+    def test_shared_install_leaves_device_profiles_alone(self):
+        self.base.write_text('HOOKS=(base systemd)\n')
+        profiles = REPO / 'profiles'
+        with patch('builtins.print'):
+            link_root.install_root(REPO, destination=self.root)
+            for name in ('desktop', 'framework-laptop', 'asus-expertbook'):
+                tree = profiles / name / 'root'
+                files = [p.relative_to(tree) for p in tree.rglob('*') if p.is_file()]
+                for path in files:
+                    self.assertFalse(os.path.lexists(self.root / path), path)
+                deploy(tree, self.root, default_copy_mode=0o644)
+                link_root.install_root(REPO, destination=self.root)
+                for path in files:
+                    target = self.root / path
+                    self.assertFalse(target.is_symlink())
+                    self.assertEqual(target.read_bytes(), (tree / path).read_bytes())
+                    target.unlink()
+
+    def test_device_hooks_rebuild_both_images_and_only_asus_updates_grub(self):
+        sudo = self.root / 'sudo'
+        sudo.write_text('#!/bin/sh\necho "$@"\n')
+        sudo.chmod(0o755)
+        for name in ('desktop', 'framework-laptop', 'asus-expertbook'):
+            with self.subTest(profile=name):
+                profile = REPO / 'profiles' / name
+                commands = subprocess.check_output(
+                    [profile / 'post-apply'], cwd=profile, env={'PATH': str(self.root)},
+                    text=True).splitlines()
+                self.assertIn('systemctl restart systemd-vconsole-setup.service', commands)
+                self.assertIn('mkinitcpio -P', commands)
+                for image in ('arch-linux.efi', 'arch-linux-fallback.efi'):
+                    self.assertIn(f'grub-file --is-x86_64-efi /boot/EFI/Linux/{image}', commands)
+                self.assertEqual('grub-mkconfig -o /boot/grub/grub.cfg' in commands,
+                                 name == 'asus-expertbook')
+
+    def test_expertbook_grub_options_match_the_profile_kernel_options(self):
+        etc = REPO / 'profiles/asus-expertbook/root/etc'
+        config = etc / 'default/grub.d/91-asus-expertbook.cfg'
+        result = subprocess.check_output([
+            'sh', '-ec', 'GRUB_CMDLINE_LINUX_DEFAULT="quiet asus_wmi.fnlock_default=1"; '
+            '. "$1"; . "$1"; echo "$GRUB_GFXMODE $GRUB_CMDLINE_LINUX_DEFAULT"',
+            'test', config], text=True)
+        options = (etc / 'cmdline.d/91-asus-expertbook.conf').read_text().split()
+        self.assertEqual(result.split(), ['1920x1080', 'quiet', *options])
 
     def test_grub_selects_regular_uki_and_reuses_settings_once(self):
         config = ETC / 'default/grub.d/90-dotfiles.cfg'

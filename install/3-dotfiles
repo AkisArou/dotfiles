@@ -35,11 +35,8 @@ if (( ! headless )); then
   sudo systemd-hwdb update
   sudo udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
 fi
-sudo mkdir -p /boot/EFI/Linux /boot/grub
-sudo mkinitcpio -P
-for image in /boot/EFI/Linux/arch-linux{,-fallback}.efi; do
-  sudo grub-file --is-x86_64-efi "$image"
-done
+"$repo_directory/install/lib/rebuild-ukis"
+sudo mkdir -p /boot/grub
 
 # Use Archinstall's UKI generator when present. Traditional entries need
 # separate initramfs files, which the shared linux.preset does not produce.

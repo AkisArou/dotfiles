@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+sudo mkdir -p /boot/EFI/Linux
+sudo mkinitcpio -P
+for image in /boot/EFI/Linux/arch-linux.efi /boot/EFI/Linux/arch-linux-fallback.efi; do
+  sudo grub-file --is-x86_64-efi "$image"
+done

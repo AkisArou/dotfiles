@@ -139,17 +139,15 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual(copied.stat().st_mode & 0o777, 0o644)
         self.assertEqual((destination / 'etc/environment').resolve(), environment)
 
-    def test_headless_root_keeps_network_and_console_without_desktop_files(self):
+    def test_headless_root_keeps_network_without_desktop_files(self):
         destination = self.base / 'filesystem'
-        for console in ('desktop.conf', 'asus-expertbook.conf'):
-            self.write(self.repo / 'root/etc/vconsole' / console, 'KEYMAP=us\n')
         self.write(self.repo / 'root/etc/systemd/network/wlan.network', 'DHCP=yes\n')
         desktop = ('etc/X11/xorg.conf', 'etc/brave/policies/policy.json',
                    'usr/share/chromium/extensions/extension.json')
         for name in desktop:
             self.write(self.repo / 'root' / name, 'desktop')
         link_root.install_root(self.repo, destination=destination, headless=True)
-        self.assertTrue((destination / 'etc/vconsole.conf').is_symlink())
+        self.assertFalse(os.path.lexists(destination / 'etc/vconsole.conf'))
         self.assertEqual((destination / 'etc/systemd/network/wlan.network').read_text(), 'DHCP=yes\n')
         for name in desktop:
             self.assertFalse((destination / name).exists())
@@ -158,8 +156,7 @@ class DeploymentTests(unittest.TestCase):
             self.assertTrue((destination / name).is_symlink())
 
     def test_root_install_preserves_previous_resolver_and_can_be_repeated(self):
-        for console in ('desktop.conf', 'asus-expertbook.conf'):
-            self.write(self.repo / 'root/etc/vconsole' / console, 'KEYMAP=us\n')
+        (self.repo / 'root/etc').mkdir(parents=True)
         old_stub = self.write(self.base / 'old-resolver', 'nameserver 10.0.0.2\n')
         for previous in ('missing', 'file', 'symlink'):
             with self.subTest(previous=previous):

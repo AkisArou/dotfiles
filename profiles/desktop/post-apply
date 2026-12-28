@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+sudo systemctl restart systemd-vconsole-setup.service
+../../install/lib/rebuild-ukis

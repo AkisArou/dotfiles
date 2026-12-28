@@ -33,6 +33,14 @@ For a **headless** machine, skip step 2 and add `--headless` to steps 1, 3 and 4
 
 ## Profiles
 
-Run `./install/apply-profile framework-laptop` to turn off the Framework power button LED immediately and at boot. The charging LEDs and keyboard backlight are unchanged.
+After step 4, choose a device profile to set the Linux console font and rebuild both boot images. For example, run `./install/apply-profile framework-laptop`. Add `--dry-run` to preview the files and hook.
 
-Run `./install/apply-profile laptop-server` to keep a laptop awake with the lid closed.
+| Device profile | Terminus font | Other settings |
+| --- | --- | --- |
+| [desktop](profiles/desktop) | `ter-120n` (10×20) | Console only |
+| [framework-laptop](profiles/framework-laptop) | `ter-132n` (16×32) | Turn off the power button LED immediately and at boot |
+| [asus-expertbook](profiles/asus-expertbook) | `ter-128n` (14×28) | Set Fn-lock and use 1920×1080 in GRUB |
+
+Without a device profile, the shared installer leaves the system console settings alone. Reapply your profile after editing its files. See [boot configuration](install/boot.md#device-profiles) for upgrades from the previous layout.
+
+You can also run `./install/apply-profile laptop-server` to keep a laptop awake with the lid closed.
