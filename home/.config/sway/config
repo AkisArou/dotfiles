@@ -65,6 +65,10 @@ input "type:touchpad" {
   accel_profile "adaptive"
 }
 
+input "type:touch" {
+  events disabled
+}
+
 #
 ### Key bindings
 #
