@@ -38,7 +38,7 @@ After step 4, choose a device profile to set the Linux console font and rebuild 
 | Device profile | Terminus font | Other settings |
 | --- | --- | --- |
 | [desktop](profiles/desktop) | `ter-120n` (10×20) | Console only |
-| [framework-laptop](profiles/framework-laptop) | `ter-132n` (16×32) | Turn off the power button LED immediately and at boot |
+| [framework-laptop](profiles/framework-laptop) | `ter-128n` (14×28) | Turn off the power button LED immediately and at boot |
 | [asus-expertbook](profiles/asus-expertbook) | `ter-128n` (14×28) | Set Fn-lock and use 1920×1080 in GRUB |
 
 Without a device profile, the shared installer leaves the system console settings alone. Reapply your profile after editing its files. See [boot configuration](install/boot.md#device-profiles) for upgrades from the previous layout.
