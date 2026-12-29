@@ -36,13 +36,10 @@ local function new_git_status()
           text = true,
         }
       )
-      local visible_proc = vim.system(
-        { "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z" },
-        {
-          cwd = key,
-          text = true,
-        }
-      )
+      local visible_proc = vim.system({ "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z" }, {
+        cwd = key,
+        text = true,
+      })
       local ret = {
         ignored = parse_output(ignore_proc),
         visible = parse_output(visible_proc, true),
@@ -81,6 +78,7 @@ require("oil").setup({
     ["<C-f>"] = { "actions.parent", mode = "n" },
     ["<Leader>yp"] = "actions.copy_entry_path",
     ["<Leader>yf"] = "actions.copy_entry_filename",
+    ["<leader>:"] = { "actions.open_cmdline", mode = "n" },
     ["ge"] = "actions.open_cwd",
     ["gd"] = {
       desc = "Toggle file detail view",
