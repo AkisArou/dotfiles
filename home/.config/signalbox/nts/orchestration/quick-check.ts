@@ -4,9 +4,11 @@
 //
 // It runs in a unit of its own, nts-quick-<issue>, through nts's admit.ts: its memory
 // counts as a job in the machine's line at an agent's rank, never as the host's, and
-// admit.ts runs it again when the machine evicts it. A check that is cancelled stops its
-// unit by name. A host restart adopts nothing: the check runs again, and stops a unit the
-// last host left first. It is short, and what it had checked is in no store.
+// admit.ts runs it again when the machine evicts it. What git answers at once (the tree is
+// clean, and at the commit) is asked before it waits in the line, and again in its turn.
+// A check that is cancelled stops its unit by name. A host restart adopts nothing: the
+// check runs again, and stops a unit the last host left first. It is short, and what it
+// had checked is in no store.
 import { execFile } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,6 +89,16 @@ export async function ntsQuickCheck(
   // The tree's own Node leads PATH: the host runs on another.
   const node = await pinnedNode(tree);
   signal.throwIfAborted();
+  const state = await run("timeout", ["60", "bash", SCRIPT, "--state", commit], {
+    cwd: tree,
+    signal,
+  });
+  signal.throwIfAborted();
+  if (state.code === 2) return { ok: false, output: `${state.stdout}${state.stderr}`.trim() };
+  if (state.code !== 0)
+    throw new Error(
+      `the state of ${tree} could not be read (${state.code === null ? "stopped" : `exit ${state.code}`}): ${said(state) || "it said nothing"}`,
+    );
   // One a host before this one left running: a unit's name is taken until it is gone.
   await stop();
   signal.throwIfAborted();

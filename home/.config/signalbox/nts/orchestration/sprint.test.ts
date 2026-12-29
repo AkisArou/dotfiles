@@ -167,16 +167,18 @@ function standInMachine(
   const program: RunProgram = async (file, args, { cwd, signal }) => {
     calls.push([file, ...args]);
     if (file === "systemctl") return { code: 5, stdout: "", stderr: "not loaded" };
-    assert.equal(file, "systemd-run");
-    const command = args.slice(args.lastIndexOf("--") + 1);
-    const here = () =>
+    const here = ([program, ...rest]: readonly string[]) =>
       new Promise<Ran>((resolve) => {
         const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` };
-        execFile(command[0]!, command.slice(1), { cwd, env }, (error, stdout, stderr) =>
+        execFile(program!, rest, { cwd, env }, (error, stdout, stderr) =>
           resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
         );
       });
-    return during(command, here, signal!);
+    // The tree's state is asked of git itself, outside the line.
+    if (file === "timeout") return here([file, ...args]);
+    assert.equal(file, "systemd-run");
+    const command = args.slice(args.lastIndexOf("--") + 1);
+    return during(command, () => here(command), signal!);
   };
   return { calls, program, stops: () => calls.filter(([file]) => file === "systemctl") };
 }
@@ -196,7 +198,7 @@ test("the quick check passes a commit, or says which check failed and why", asyn
   });
   const { signal } = new AbortController();
   // The script itself runs, with admit.ts's lines beside its output.
-  const { program } = standInMachine(async (_command, here) => {
+  const { program, calls } = standInMachine(async (_command, here) => {
     const result = await here();
     return { ...result, stderr: `memory: 900 quick check starts\n${result.stderr}` };
   });
@@ -215,8 +217,11 @@ test("the quick check passes a commit, or says which check failed and why", asyn
     "tooling/gate/test-layout.ts",
     "console.error('tests/new.rs joins no harness'); process.exit(1);\n",
   );
+  const waited = () => calls.filter(([file]) => file === "systemd-run").length;
+  const before = waited();
   const loose = await check(good);
   assert.deepEqual(loose, { ok: false, output: "uncommitted changes: commit first" });
+  assert.equal(waited(), before, "what git answers at once waits in no line");
   const bad = await commit();
   const failed = await check(bad);
   assert.equal(failed.ok, false);
@@ -224,6 +229,7 @@ test("the quick check passes a commit, or says which check failed and why", asyn
   assert.match(failed.output, /\nFailed: test-layout$/);
   const moved = await check(good);
   assert.deepEqual(moved, { ok: false, output: `the tree's HEAD is ${bad}, not ${good}` });
+  assert.equal(waited(), before + 1, "nor does a commit the tree is not at");
 
   // Past its bound it is stopped, with what it started, and says so.
   await write("tooling/gate/test-layout.ts", "setInterval(() => {}, 1000);\n");
@@ -235,12 +241,13 @@ test("the quick check passes a commit, or says which check failed and why", asyn
 
 /** One check in a tree that is only a name: `during` plays the machine. */
 async function checked(t: Parameters<typeof standInTree>[0], result: Ran) {
-  const { tree } = await standInTree(t);
+  const { tree, commit } = await standInTree(t);
+  const sha = await commit();
   const machine = standInMachine(async () => result);
   const { signal } = new AbortController();
   return {
     ...machine,
-    outcome: ntsQuickCheck({ issue: 900, tree, commit: "abc" }, signal, { run: machine.program }),
+    outcome: ntsQuickCheck({ issue: 900, tree, commit: sha }, signal, { run: machine.program }),
   };
 }
 
@@ -248,9 +255,9 @@ test("the quick check is a job of the machine's line, in its issue's unit", asyn
   const { outcome, calls } = await checked(t, ran(0, `quick-check: start\nPASS a\n${VERDICT(0)}`));
   assert.deepEqual(await outcome, { ok: true, output: "PASS a" });
   // What a host before this one left running goes first: its name must be free.
-  assert.deepEqual(calls[0], [...STOP, UNIT]);
-  assert.equal(calls.length, 2, "a check that ended leaves nothing to stop");
-  const launched = calls[1]!;
+  assert.deepEqual(calls[1], [...STOP, UNIT]);
+  assert.equal(calls.length, 3, "a check that ended leaves nothing to stop");
+  const launched = calls[2]!;
   for (const option of ["--user", "--wait", "--pipe", "--collect", `--unit=${UNIT}`])
     assert.ok(launched.includes(option), option);
   const admit = launched.indexOf("tooling/gate/admit.ts");
@@ -293,7 +300,7 @@ test("a quick check that could not run is a fault, never the worker's failure", 
 });
 
 test("a cancelled quick check stops its unit, and the next one runs from the start", async (t) => {
-  const { tree } = await standInTree(t);
+  const { tree, commit } = await standInTree(t);
   const host = new AbortController();
   let runs = 0;
   // The first runs until its host stops or the task is cancelled; the second is the next host's.
@@ -305,7 +312,7 @@ test("a cancelled quick check stops its unit, and the next one runs from the sta
         })
       : Promise.resolve(ran(0, `quick-check: start\nPASS a\n${VERDICT(0)}`)),
   );
-  const task = { issue: 900, tree, commit: "abc" };
+  const task = { issue: 900, tree, commit: await commit() };
   await assert.rejects(ntsQuickCheck(task, host.signal, { run: program }), /the host stops/);
   assert.deepEqual(calls.at(-1), [...STOP, "--no-block", UNIT]);
   const again = await ntsQuickCheck(task, new AbortController().signal, { run: program });

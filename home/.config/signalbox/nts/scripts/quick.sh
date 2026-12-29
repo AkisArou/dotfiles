@@ -3,15 +3,19 @@
 # sprint workflow's quick check (orchestration/quick-check.ts), and by hand through
 # ~/.cache/nts-scratch/coordinator/quick.sh, a link to this file.
 #
-#   quick.sh [commit]   with a commit, the tree's HEAD must be it
+#   quick.sh [--state] [commit]   with a commit, the tree's HEAD must be it;
+#                                 --state looks only at what git answers at once
 #
 # Exit 0: all pass. 1: a check failed; its output is shown and the last line names it.
 # 2: the tree is not in a state to check. 3: the checks could not run.
 set -uo pipefail
+state=
+[[ ${1:-} != --state ]] || { state=1; shift; }
 [[ $(pwd -P) == */nts-pool/* ]] || { echo "run it from your pool tree"; exit 2; }
 [[ -z $(git --no-optional-locks status --porcelain --untracked-files=normal) ]] || { echo "uncommitted changes: commit first"; exit 2; }
 head=$(git --no-optional-locks rev-parse HEAD) || exit 2
 [[ -z ${1:-} || $head == "$1" ]] || { echo "the tree's HEAD is $head, not $1"; exit 2; }
+[[ -z $state ]] || exit 0
 
 scratch=${XDG_CACHE_HOME:-$HOME/.cache}/nts-scratch/coordinator
 mkdir -p "$scratch" && out=$(mktemp -d "$scratch/quick.XXXXXX") || { echo "no scratch in $scratch"; exit 3; }
