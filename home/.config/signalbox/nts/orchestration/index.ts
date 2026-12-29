@@ -19,6 +19,7 @@ import type { FullCheckStatus } from "../status/full-check.ts";
 import { coordinatorInstructions } from "./briefs.ts";
 import { gitHubTracker } from "./github.ts";
 import type { GitHub } from "./github.ts";
+import { sprint } from "./sprint.ts";
 import { ntsTaskParts } from "./task-parts.ts";
 import { ntsWakeups } from "./wakeup-sources.ts";
 
@@ -79,9 +80,11 @@ export function ntsOrchestration(options: {
     tracker: gitHubTracker(options.gitHub),
     refreshIssues: options.refreshIssues,
     parts: ntsTaskParts({ root: options.root, landing: landing.key, fullCheck: fullCheck.key }),
+    // Beside the kit's reviewed and direct; settings.json's workflows picks one per share group.
+    workflows: { sprint },
     coordinatorInstructions,
     words: {
-      proof: "the focused tests, inner.ts --no-agree for a compiler or runtime change, and the card's proof",
+      proof: "the focused tests and the other proof your brief and card ask for",
       waits: "a build, inner.ts, a landing check",
       signoff: "the compiler core, runtime/c, the gate or the landing tools",
     },

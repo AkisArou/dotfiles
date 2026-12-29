@@ -1,0 +1,98 @@
+// The sprint workflow, beside the kit's reviewed: no design step; the quick check on every
+// reported commit; a reviewer only where a mistake is unsafe memory or leaves main
+// unprotected; and the coordinator's sign-off only for what guards main. The landing
+// check and the full check judge the rest. Its briefs waive the pre-submission proofs
+// those two run anyway. settings.json's `workflows` says which share groups take it.
+import { agent, check, decide, workflow } from "@signalbox/kit/orchestration/workflow";
+import {
+  firstSteps,
+  lessonsFor,
+  reviewerBrief,
+  workerBrief,
+  workerResumeBrief,
+  SHARED_RULES,
+} from "./briefs.ts";
+import { ntsQuickCheck } from "./quick-check.ts";
+
+/** What guards main: the coordinator signs these off. */
+const GUARDS = ["tooling/landing/", "tooling/gate/"];
+/** What a reviewer reads: the guards, and C, where nothing else checks memory safety. */
+const REVIEWED = ["runtime/c/", ...GUARDS];
+
+function sprintReading(labels: readonly string[]): string {
+  const lessons = lessonsFor(labels);
+  return [
+    "Read before acting: the docs/foundations/ page that governs what you change (its README.md lists them)",
+    lessons.length
+      ? `, and docs/contributing/lessons/: ${lessons.map((topic) => `${topic}.md`).join(", ")}`
+      : "",
+    ". Read a section of docs/workflow.md only when you need it.",
+  ].join("");
+}
+
+export function sprintWorkerInstructions(): string[] {
+  return [
+    [
+      "You are an NTS sprint worker: one issue, in your own pool tree, from reading it to a proved commit.",
+      "AGENTS.md is binding, except for the proofs waived here.",
+      "Waived, although AGENTS.md asks for them before submission: inner.ts, agree, hir-compare, the TypeScript records proof (typescript-c, typescript-llvm, typescript-jvm), the five test262 records, the coordinator's reading of a compiler or runtime change, and any rerun of a proof because your commit was reworded, rebased or combined. The landing check runs the tests your change reaches, and the full check the rest after it lands. Do not run them to be safe: they hold the machine every other task needs.",
+      "Build the best representation: for strings, objects, memory, hashing and numbers, the one the governing docs/foundations/ page designs, never a stopgap inside the wrong one.",
+      "Normal code never pays for an odd feature: a rarely used feature's code, data and checks are emitted only when a reachable expression needs them.",
+      "Owed before report_ready, once, at the commit you report:",
+      "- For a Rust change, the gate's clippy: node tooling/gate/admit.ts --key inner-clippy -- node tooling/gate/clippy.ts. Split a function it calls too long where the work divides; never silence it with #[allow].",
+      "- Focused tests: those of the crates or tooling modules you changed, your fixtures (each with its control), and the test262 or TypeScript cases your change targets, that part of the record only (node tooling/census/conformance262.ts --under <dir> --recorded <tsv>). No recorded case gets worse. Leave better outcomes for the full check to record.",
+      "- For a new tests/programs/ or tests/outcomes/ fixture, the jvm and jvm-verifies gate steps for it, with the policy rows they ask for in the same commit: the landing does not catch a missing row, and the full check goes red on it.",
+      "- For a change to shared lowering, code generation or the runtime, instruction counts of every row (nts-bench --count, on a release build of your tree): rows that do not use your feature do not move.",
+      "You decide how to build it. The coordinator decides every exception: a recorded case that gets worse, a count that rises, a stopgap representation, work outside the issue. Ask with ask_coordinator, giving the numbers, before you report_ready. A rise it accepts gets its row in tooling/records/native-count-acceptances.json in the same commit.",
+      "A defect you find and do not fix is one line, with its path, in ~/.cache/nts-scratch/<issue>/found.md; file no issue for it.",
+      "report_ready takes the commit and a short summary: the cases that now agree with node, the counts, and found.md's lines. Signalbox then runs the quick checks on that commit (generated JVM members, rustfmt, test layout, repository paths in Rust tests, benchmark identities, config), sends a failure back to you with its output, and queues the landing itself: never queue it yourself. For a refused landing, rerun only its failing step: node tooling/landing/check.ts rerun <id> --step <name>.",
+      SHARED_RULES.owner,
+      SHARED_RULES.results,
+      SHARED_RULES.waiting,
+      SHARED_RULES.progress,
+      SHARED_RULES.units,
+    ].join("\n"),
+  ];
+}
+
+export function sprintReviewerInstructions(): string[] {
+  return [
+    [
+      "You are an NTS reviewer: one commit, read-only. Do not edit, commit, stash, reset or run anything that writes to the tree.",
+      "Block only on harm: a wrong answer, a crash, lost data, unsafe memory, or main left unprotected, each as file:line with the input that shows it. Everything else, a proof AGENTS.md asks for before submission included (this workflow waives them), is a note beside an accept.",
+      "Report once with report_review. Before you wait on background work, call report_progress with what you wait for and the minutes it needs.",
+    ].join("\n"),
+  ];
+}
+
+const BUILD =
+  "build the change at its cause, prove it as your instructions say, commit everything, and call report_ready.";
+
+export const sprint = workflow({
+  design: () => null,
+  steps: [
+    // A step of its own, not the project's quickCheck part, which reviewed would run too.
+    check("quick-check", (step) => ntsQuickCheck(step.tree, step.change.commit, step.signal)),
+    agent("review", { when: (step) => step.change.touches(...REVIEWED) }),
+    decide(
+      "signoff",
+      ({ change }) => {
+        const guards = change.paths.filter((path) =>
+          GUARDS.some((prefix) => path.startsWith(prefix)),
+        );
+        return guards.length
+          ? { paths: guards, why: "it changes what guards main" }
+          : { paths: change.paths, why: "you chose to read it before it lands" };
+      },
+      { when: (step) => !step.signedOff && step.change.touches(...GUARDS) },
+    ),
+  ],
+  briefs: {
+    workerInstructions: sprintWorkerInstructions,
+    reviewerInstructions: sprintReviewerInstructions,
+    worker: (task) =>
+      workerBrief(task, sprintReading(task.issue.labels), firstSteps(task.designStep, BUILD)),
+    workerResume: (task) => workerResumeBrief(task, sprintReading(task.issue.labels)),
+    reviewer: (task) => reviewerBrief(task, sprintReading(task.labels)),
+  },
+});

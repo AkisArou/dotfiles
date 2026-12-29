@@ -51,6 +51,16 @@ NTS's workflow (AGENTS.md, `docs/workflow.md`) is enforced by durable routes, no
 7. **land**: a refusal returns to build with its failing steps and logs; a hold waits.
 8. **verify**: the full check's `verified` reaches the commit; the worker is retired and the assignment finishes.
 
+**Workflows.** `settings.json`'s `workflows` names one per share group, and `default` for the rest; a task keeps the one it started with. The phases above are the kit's `reviewed`, the default. [`orchestration/sprint.ts`](orchestration/sprint.ts) adds `sprint`, with briefs of its own that waive the proofs the landing and full checks run anyway:
+
+| A sprint change to                    | Goes through                                                       |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| `runtime/c/`                          | the quick check, a reviewer, the queue                             |
+| `tooling/landing/` or `tooling/gate/` | the quick check, a reviewer, the coordinator's sign-off, the queue |
+| anything else, the compiler included  | the quick check, then the landing queue                            |
+
+The quick check is [`scripts/quick.sh`](scripts/quick.sh), the repository's cheap checks in the task's tree; a failure returns to the worker with its output and costs no round. The coordinator can choose a design step or other steps for one task (`assign_task`, `choose_steps`).
+
 **The coordinator** is one Claude Code session maintained by `agentService`. Each generation starts from a short brief, its last accepted checkpoint and a small status summary; it queries details through tools rather than receiving every issue up front. Its tools submit and steer assignments, approve designs, message workers, save checkpoints and ask the user. It has no tool for anything the user decides: deletions of shared state, product direction, spending or outward pull requests go to the user as decision requests (**Needs you**).
 
 **Wakeups are events**, never a timer. Worker reports, review verdicts, landing answers, full-check verdicts and reverts, `verified` advances and machine holds reach the coordinator's durable mailbox. Until NTS publishes its event journal (#815), these are derived from changes in NTS's status outputs.

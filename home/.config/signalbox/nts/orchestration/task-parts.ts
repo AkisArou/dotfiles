@@ -26,6 +26,23 @@ const BLOCKING = ["state:needs-user", "state:held", "state:parked"];
 /** Paths AGENTS.md has the coordinator read before a change is submitted. */
 export const CORE_PATHS = ["compiler/", "runtime/c/", "tooling/gate/", "tooling/landing/"];
 
+/**
+ * The paths a commit changes since it left main, which a workflow's steps decide on. A
+ * moved file counts at both its places: moving one out of a guarded folder changes it.
+ */
+export async function changedPaths(
+  tree: string,
+  commit: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const { stdout } = await run(
+    "git",
+    ["--no-optional-locks", "diff", "--name-only", "--no-renames", "-z", `main...${commit}`],
+    { cwd: tree, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, signal },
+  );
+  return stdout.split("\0").filter(Boolean);
+}
+
 const failed = (what: string, result: { code: number | null; stdout: string; stderr: string }) =>
   new Error(`${what} exited ${result.code}: ${(result.stderr || result.stdout).trim()}`);
 
@@ -203,6 +220,7 @@ export function ntsTaskParts(options: {
       detach: (workspace, signal) => detach(root, workspace.branch, signal),
       attach: (workspace, signal) => attach(root, workspace.branch, signal),
     },
+    changes: changedPaths,
     // The core paths a commit changes since it left main.
     async signoff(tree, commit) {
       const { stdout } = await run(

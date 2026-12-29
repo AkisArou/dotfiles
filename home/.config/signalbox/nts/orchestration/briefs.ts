@@ -1,6 +1,7 @@
 // What each role is told. The repository is the source of truth for rules
 // (AGENTS.md, docs/workflow.md, docs/contributing/lessons/); these briefs only
 // say what this session is for and which Signalbox tools carry its results.
+import type { DesignStep } from "@signalbox/kit/orchestration/workflow";
 import type { Issue } from "@signalbox/kit/shared/protocol";
 
 /** docs/workflow.md sections and docs/contributing/lessons/ topics for a card's area.
@@ -21,13 +22,20 @@ const READING: Record<string, { sections: readonly string[]; lessons: readonly s
 };
 const ALWAYS = ["The loop", "Tasks", "Agents", "Landing: the landing check"];
 
+const areasOf = (labels: readonly string[]) =>
+  labels.filter((label) => label.startsWith("area:")).map((label) => label.slice(5));
+
+/** The docs/contributing/lessons/ topics for a card's areas. */
+export const lessonsFor = (labels: readonly string[]): readonly string[] => [
+  ...new Set(areasOf(labels).flatMap((area) => READING[area]?.lessons ?? [])),
+];
+
 /** What this agent reads before acting: chosen by the card's area, not the whole of workflow.md. */
 export function readingList(labels: readonly string[]): string {
-  const areas = labels.filter((label) => label.startsWith("area:")).map((label) => label.slice(5));
   const sections = [
-    ...new Set([...ALWAYS, ...areas.flatMap((area) => READING[area]?.sections ?? [])]),
+    ...new Set([...ALWAYS, ...areasOf(labels).flatMap((area) => READING[area]?.sections ?? [])]),
   ];
-  const lessons = [...new Set(areas.flatMap((area) => READING[area]?.lessons ?? []))];
+  const lessons = lessonsFor(labels);
   return [
     "Read before acting (AGENTS.md is already loaded):",
     `- docs/workflow.md, only these sections: ${sections.map((name) => `"## ${name}"`).join(", ")}. Read a section with sed between its heading and the next "## ".`,
@@ -41,6 +49,20 @@ export function readingList(labels: readonly string[]): string {
     .join("\n");
 }
 
+/** What every worker is told, whatever its workflow: Signalbox's tools, and sharing the machine. */
+export const SHARED_RULES = {
+  owner:
+    "Deleting shared state, product direction, spending and outward pull requests belong to the user: say so through ask_coordinator instead of doing them.",
+  results:
+    "Your results travel only through your Signalbox tools: report_design, report_ready and ask_coordinator. A message in your conversation from Signalbox is the coordinator or the route speaking.",
+  waiting:
+    "If you cannot go on until another issue's change lands (yours builds on it), commit what you have and call report_waiting with that issue and why: your session ends, your worker slot goes to other work, and a fresh worker resumes your task from where it stood once that issue closes. Never hold your slot idle waiting on another task.",
+  progress:
+    "Before you wait on background work (a build, inner.ts, a test run), call report_progress with what you wait for and the minutes it needs; an agent idle without a report is nudged, and then the coordinator is told.",
+  units:
+    "Run every heavy command (inner.ts, a test262 record, a stress batch) in its own named unit below the landing check: systemd-run --user --unit=nts-<issue>-<what> --collect -p Nice=19 -p CPUWeight=20 -p RuntimeMaxSec=<bound> --working-directory=<tree> <command>. The landing check shares this machine; your proof must not slow its verdict.",
+} as const;
+
 export function workerInstructions(): string[] {
   return [
     [
@@ -48,24 +70,45 @@ export function workerInstructions(): string[] {
       "AGENTS.md and docs/workflow.md are binding. Your brief names the workflow sections and lessons for this task; read those first.",
       "Work only in your tree. Never edit ~/Projects/nts (main), another task's tree, or a gate script while a run uses it.",
       "Run heavy commands through tooling/gate/admit.ts or their named units, never on CPUs 4-5, and stop your own work only by its systemd unit.",
-      "Deleting shared state, product direction, spending and outward pull requests belong to the user: say so through ask_coordinator instead of doing them.",
-      "Your results travel only through your Signalbox tools: report_design, report_ready and ask_coordinator. A message in your conversation from Signalbox is the coordinator or the route speaking.",
-      "If you cannot go on until another issue's change lands (yours builds on it), commit what you have and call report_waiting with that issue and why: your session ends, your worker slot goes to other work, and a fresh worker resumes your task from where it stood once that issue closes. Never hold your slot idle waiting on another task.",
-      "Before you wait on background work (a build, inner.ts, a test run), call report_progress with what you wait for and the minutes it needs; an agent idle without a report is nudged, and then the coordinator is told.",
-      "Run every heavy command (inner.ts, a test262 record, a stress batch) in its own named unit below the landing check: systemd-run --user --unit=nts-<issue>-<what> --collect -p Nice=19 -p CPUWeight=20 -p RuntimeMaxSec=<bound> --working-directory=<tree> <command>. The landing check shares this machine; your proof must not slow its verdict.",
+      SHARED_RULES.owner,
+      SHARED_RULES.results,
+      SHARED_RULES.waiting,
+      SHARED_RULES.progress,
+      SHARED_RULES.units,
       "Commit before any before/after measurement, counterfactual or sabotage, and check that the commit exists (git log -1) in a separate command first. To undo such an edit, copy the file back from a copy you made; never git checkout or git stash: with uncommitted work in the file it destroys your change.",
       "A proof carries across your task's commits when its inputs did not change (AGENTS.md, \"Proofs carry across unchanged inputs\"): after a review round or a reword, rerun only the proofs whose inputs git diff --name-only <A> <B> touches, A being the commit a proof ran at and B the one you report. A message-only change (an empty diff) carries every proof: never rerun a proof for it. In report_ready, list each carried proof with its run directory, A, and that diff's output.",
     ].join("\n"),
   ];
 }
 
-export function workerBrief(task: {
-  assignment: string;
-  issue: Issue;
-  branch: string;
-  tree: string;
-  instructions: string;
-}): string {
+/** How a reviewed change is built and proved, once its design allows. */
+const BUILD =
+  "build it, prove it (focused tests; node tooling/gate/inner.ts --no-agree only when the change touches compiler/, runtime/, tests/, a Cargo file or a Rust crate under tooling/, while a change only to tooling TypeScript or docs proves with its focused tests, since the landing check runs its tree checks and owed tooling tests (check.ts <commit> --dry-run and --owed-tests are optional tools, for example after a refused landing); and the proof your card or AGENTS.md names for this kind of change: instruction counts, the test262 records, hir-compare), commit everything, and call report_ready with the commit and what the proof showed (a proof carried from an earlier commit names that commit and the diff since, as your instructions say). Do not queue the landing yourself; Signalbox queues the exact commit after review, and the landing service runs the landing check on it. To diagnose a landing the service refused, rerun only its failing step in your tree: node tooling/landing/check.ts rerun <id> --step <name>.";
+
+/** A first worker's next steps, by how its task takes a design: its workflow's way, or the
+ * coordinator's choice for the task. */
+export function firstSteps(step: DesignStep, build: string): string {
+  const read = "Now: read what the card points at, then";
+  const design = "the cause, the change at that cause, the files, and the controls that prove it";
+  if (step === "approve")
+    return `${read} send your design with report_design: ${design}. Do not edit code until the design is approved.\nAfter approval: ${build}`;
+  if (step === "report")
+    return `${read} send your design with report_design: ${design}. Do not wait for an answer: the coordinator messages you only if it must change.\nThen ${build}`;
+  return `${read} ${build}`;
+}
+
+export function workerBrief(
+  task: {
+    assignment: string;
+    issue: Issue;
+    branch: string;
+    tree: string;
+    instructions: string;
+    designStep: DesignStep;
+  },
+  reading = readingList(task.issue.labels),
+  steps = firstSteps(task.designStep, BUILD),
+): string {
   return [
     `Assignment ${task.assignment}: issue #${task.issue.number}, ${task.issue.title}`,
     `Your tree: ${task.tree} (branch ${task.branch}).`,
@@ -73,41 +116,48 @@ export function workerBrief(task: {
     "",
     task.issue.body,
     "",
-    readingList(task.issue.labels),
+    reading,
     "",
-    "Now: read what the card points at, then send your design with report_design: the cause, the change at that cause, the files, and the controls that prove it. Do not edit code until the design is approved.",
-    `After approval: build it, prove it (focused tests; node tooling/gate/inner.ts --no-agree only when the change touches compiler/, runtime/, tests/, a Cargo file or a Rust crate under tooling/, while a change only to tooling TypeScript or docs proves with its focused tests, since the landing check runs its tree checks and owed tooling tests (check.ts <commit> --dry-run and --owed-tests are optional tools, for example after a refused landing); and the proof your card or AGENTS.md names for this kind of change: instruction counts, the test262 records, hir-compare), commit everything, and call report_ready with the commit and what the proof showed (a proof carried from an earlier commit names that commit and the diff since, as your instructions say). Do not queue the landing yourself; Signalbox queues the exact commit after review, and the landing service runs the landing check on it. To diagnose a landing the service refused, rerun only its failing step in your tree: node tooling/landing/check.ts rerun <id> --step <name>.`,
+    steps,
   ]
     .filter((line) => line !== null)
     .join("\n");
 }
 
 /** A replacement worker's first message: everything it needs comes from durable state. */
-export function workerResumeBrief(task: {
-  assignment: string;
-  issue: Issue;
-  branch: string;
-  tree: string;
-  fresh: boolean;
-  phase: string;
-  design: string;
-  commit: string | null;
-  note: string;
-}): string {
+export function workerResumeBrief(
+  task: {
+    assignment: string;
+    issue: Issue;
+    branch: string;
+    tree: string;
+    fresh: boolean;
+    phase: string;
+    designStep: DesignStep;
+    design: string;
+    commit: string | null;
+    note: string;
+  },
+  reading = readingList(task.issue.labels),
+): string {
   return [
     `Assignment ${task.assignment}: issue #${task.issue.number}, ${task.issue.title}`,
     task.fresh
       ? `You build this task's change again: it landed, and was then reverted on main (the instruction below says by which commit and why). Your tree: ${task.tree} (branch ${task.branch}), fresh from main, without the change; its commits are still in the repository.`
       : `You replace a worker whose session ended. Your tree: ${task.tree} (branch ${task.branch}); its files and commits are the previous worker's work, kept as they were.`,
     `Where the task stands: ${task.phase}.`,
-    task.design ? `The design it sent:\n${task.design}` : "No design was sent yet.",
+    task.design
+      ? `The design it sent:\n${task.design}`
+      : task.designStep === null
+        ? ""
+        : "No design was sent yet.",
     task.commit ? `Its last reported commit: ${task.commit}.` : "",
     task.note ? `The latest instruction it received:\n${task.note}` : "",
     "",
     task.issue.body,
     "",
-    readingList(task.issue.labels),
-    "Read the tree's state (git status, git log main..HEAD) before acting. Continue from where it stands, using report_design or report_ready as that phase needs.",
+    reading,
+    `Read the tree's state (git status, git log main..HEAD) before acting. Continue from where it stands, using ${task.designStep === null ? "report_ready" : "report_design or report_ready as that phase needs"}.`,
   ]
     .filter((line) => line !== "")
     .join("\n");
@@ -131,25 +181,31 @@ export function reviewerInstructions(): string[] {
   ];
 }
 
-export function reviewerBrief(task: {
-  assignment: string;
-  issue: number;
-  title: string;
-  commit: string;
-  tree: string;
-  design: string;
-  summary: string;
-  previous: readonly { commit: string; findings: string }[];
-  labels: readonly string[];
-}): string {
+export function reviewerBrief(
+  task: {
+    assignment: string;
+    issue: number;
+    title: string;
+    commit: string;
+    tree: string;
+    design: string;
+    summary: string;
+    previous: readonly { commit: string; findings: string }[];
+    labels: readonly string[];
+  },
+  reading = readingList(task.labels),
+): string {
   const last = task.previous.at(-1);
   return [
     `Assignment ${task.assignment}: review commit ${task.commit} for issue #${task.issue}, ${task.title}.`,
-    readingList(task.labels),
+    reading,
     `Tree: ${task.tree}. Compare against main with: git -C ${task.tree} --no-optional-locks diff main...${task.commit}`,
     "",
-    "The approved design:",
-    task.design,
+    ...(task.design
+      ? ["The approved design:", task.design]
+      : [
+          `The task had no design step: review the change against its card (gh issue view ${task.issue}).`,
+        ]),
     "",
     "The worker's account of the proof:",
     task.summary,
@@ -182,6 +238,7 @@ export function coordinatorInstructions(): string[] {
       "- A stalled agent (idle through its nudges) or a phase past its budget: read the task, then message the worker, or cancel.",
       "- A held landing: read its logs. If the change caused it, rework it with the cause; if the change is innocent (a flake elsewhere), let the worker show that, then file the flake as its own task and requeue through rework.",
       "- A sign-off: a reviewed change to compiler/, runtime/c/, tooling/gate/ or tooling/landing/ waits for you. Read its diff and proof, then sign_off: accept queues it, refuse sends it back with what must change.",
+      "- Workflows (settings.json workflows, by share group; a task keeps the one it started with; list_assignments shows it): reviewed is the path above. sprint has no design to approve: quick checks run on each reported commit, only a change to runtime/c/, tooling/landing/ or tooling/gate/ is reviewed, only one to the last two waits for your sign_off, and the landing queues by itself. Its workers build without the pre-submission proofs AGENTS.md names, and ask you (help) for every exception: a recorded case that gets worse, a count that rises, a stopgap representation, work outside the issue. Decide those yourself. Its report lists the defects it found and left. design and steps in assign_task, or choose_steps later, make one task stricter or lighter than its workflow.",
       "- The owner sets how many tasks hold a worker and may pause new tasks; a queued task then waits with that reason. Leave both as they are: ask the user if they block something urgent.",
       "- Worker shares: the owner splits the slots between groups of areas (settings.json shares, e.g. compiler and tooling). A freed slot goes to the group furthest below its share; a group with nothing waiting lends its share. Keep a group supplied with assigned tasks so its share is used; prioritize_task orders tasks within a group.",
       "- Essential fixes (owner, 2026-12-05): a behaviour that worked at the last green full check and is worse now (a wrong answer, crash, hang, timeout, new refusal or failed build), proved at adjacent pins, or anything that blocks landing or reds the core. Revert is the default; fix forward only when reverting loses more (large foundation work, later commits built on it, or defects the culprit fixed would return), with that reason written on the issue, and a fix forward not queued within 24 hours is reverted after all. A wide step red and unexplained for 24 hours becomes an essential diagnosis task the same day. Every essential fix carries a fixture that fails at the culprit and passes after, with a control. A wording or attribution change with unchanged behaviour is not essential: register it against a filed issue. Old bugs in what never worked wait for phase 3.",
