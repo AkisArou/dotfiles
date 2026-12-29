@@ -6,7 +6,13 @@ import { sourceOf } from "@signalbox/kit/orchestration/wakeups";
 import type { LandingStatus } from "../status/landing.ts";
 import type { FullCheckStatus } from "../status/full-check.ts";
 import { capability } from "signalbox/core";
-import { benchmarkEvents, culpritEvents, landingEvents, ntsWakeups } from "./wakeup-sources.ts";
+import {
+  benchmarkEvents,
+  culpritEvents,
+  landingEvents,
+  ntsWakeups,
+  redEvents,
+} from "./wakeup-sources.ts";
 
 const landed = (id: string) =>
   ({
@@ -47,6 +53,56 @@ test("a refused landing and a culprit are events of their own sources", () => {
   assert.equal(sourceOf(refused!.id, sources), "landing");
   assert.equal(sourceOf(culprit!.id, sources), "fullCheck");
   assert.equal(sourceOf("decided/q1", sources), "decisions");
+});
+
+const RED = {
+  step: "typescript-llvm",
+  at: "e".repeat(40),
+  green: "f".repeat(40),
+  run: "/runs/1",
+  count: 3,
+  failing: ["a.ts", "b.ts"],
+  news: "2026-12-29T18:00:00.000Z",
+  command: "node tooling/full-check/bisect.ts --step typescript-llvm --green f --red e",
+};
+const COUNTS = {
+  ...RED,
+  step: "native-counts",
+  count: 1,
+  failing: ["strings/concat"],
+  rows: ["strings/concat +4.1%"],
+};
+const reds = (...entries: object[]) => ({ reds: entries }) as unknown as FullCheckStatus;
+
+test("a new failing name wakes the coordinator once, with what follows the red up", () => {
+  const sources = ntsWakeups({
+    landing: capability("landing"),
+    fullCheck: capability("full-check"),
+  });
+  const [first, counts] = redEvents(reds(RED, COUNTS));
+  assert.equal(sourceOf(first!.id, sources), "reds");
+  assert.equal(
+    first!.text,
+    [
+      "Full check: typescript-llvm is red at eeeeeeeeeeee, last green ffffffffffff: 3 failing. Nothing searches it by itself.",
+      "  a.ts",
+      "  b.ts",
+      "  and 1 more",
+      "Logs: /runs/1",
+      `To follow it up: ${RED.command}`,
+    ].join("\n"),
+  );
+  assert.match(counts!.text, /\n {2}strings\/concat \+4\.1%\nLogs/);
+  const [grown] = redEvents(reds({ ...RED, count: 4, news: "2026-12-29T22:00:00.000Z" }));
+  assert.notEqual(grown!.id, first!.id);
+});
+
+test("the same red in a new run, a cleared one and a controller without them wake nobody", () => {
+  const [first] = redEvents(reds(RED));
+  const [again] = redEvents(reds({ ...RED, at: "d".repeat(40), run: "/runs/2", count: 2 }));
+  assert.equal(again!.id, first!.id, "a message is sent once for its id");
+  assert.deepEqual(redEvents(reds()), []);
+  assert.deepEqual(redEvents({} as FullCheckStatus), []);
 });
 
 const night = (last: object, slower: string[] = []) =>

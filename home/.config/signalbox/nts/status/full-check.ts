@@ -80,6 +80,26 @@ interface PartStatus {
   };
 }
 
+/**
+ * A wide step, or the core's count step, while it stays red: nothing searches it by itself
+ * (#1866), so a person follows it up with `command`. Each red run updates it in place;
+ * `news` moves only when a failing name appears that none of its runs had shown.
+ */
+export interface StandingRed {
+  readonly step: string;
+  /** The red commit, and the last green one to search from. */
+  readonly at: string;
+  readonly green: string | null;
+  readonly run: string;
+  /** How many names failed, and the first of them. */
+  readonly count: number;
+  readonly failing: readonly string[];
+  /** A count red's first rows, with their change. */
+  readonly rows?: readonly string[];
+  readonly news: string;
+  readonly command: string;
+}
+
 export interface FullCheckStatus {
   readonly controller: { readonly running: boolean };
   readonly now: {
@@ -106,6 +126,8 @@ export interface FullCheckStatus {
     readonly revert: string | null;
     readonly reason?: string;
   }[];
+  /** Absent from a controller before #1866's. */
+  readonly reds?: readonly StandingRed[];
   readonly benchmarks: {
     readonly last: BenchmarksRun | null;
     readonly slower: readonly string[];
