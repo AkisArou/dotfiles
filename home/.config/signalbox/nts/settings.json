@@ -2,6 +2,7 @@
   "workerSlots": 6,
   "maxRounds": 2,
   "regressionFixes": 2,
+  "workflows": { "default": "reviewed", "foundations": "sprint" },
   "roles": {
     "coordinator": {
       "pick": "first",
