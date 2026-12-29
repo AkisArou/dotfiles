@@ -1,5 +1,6 @@
 {
   "workerSlots": 6,
+  "submittedTasks": 6,
   "maxRounds": 2,
   "regressionFixes": 2,
   "workflows": { "default": "reviewed", "foundations": "sprint" },
