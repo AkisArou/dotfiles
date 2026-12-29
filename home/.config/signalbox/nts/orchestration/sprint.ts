@@ -3,7 +3,7 @@
 // unprotected; and the coordinator's sign-off only for what guards main. The landing
 // check and the full check judge the rest. Its briefs waive the pre-submission proofs
 // those two run anyway. settings.json's `workflows` says which share groups take it.
-import { agent, check, decide, workflow } from "@signalbox/kit/orchestration/workflow";
+import { agent, check, decide, namedFixes, workflow } from "@signalbox/kit/orchestration/workflow";
 import {
   allLabels,
   firstSteps,
@@ -73,6 +73,8 @@ const BUILD =
 export const sprint = workflow({
   design: () => null,
   steps: [
+    // Each fix's message says Fixes #N or Part of #N, as its worker reported it.
+    namedFixes,
     // A step of its own, not the project's quickCheck part, which reviewed would run too.
     check("quick-check", (step) => ntsQuickCheck(step.tree, step.change.commit, step.signal)),
     agent("review", { when: (step) => step.change.touches(...REVIEWED) }),

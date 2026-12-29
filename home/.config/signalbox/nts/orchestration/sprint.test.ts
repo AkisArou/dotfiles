@@ -72,6 +72,35 @@ test("a sprint change is read only where a mistake is unsafe or leaves main unpr
   ]);
 });
 
+test("a sprint change's fixes are first held to their commits' messages", async (t) => {
+  const { tree, git, commit, write } = await standInTree(t);
+  await commit();
+  await write("a.txt", "a");
+  await git("add", "-A");
+  await git("commit", "-q", "-m", "one\n\nPart of #900");
+  const sha = await git("rev-parse", "HEAD");
+  const [first] = sprint.steps;
+  assert.equal(first?.name, "named-fixes");
+  if (first?.kind !== "check") return assert.fail("a check");
+  const step = (...parts: boolean[]) =>
+    ({
+      change: changeOf(
+        TASK,
+        sha,
+        [],
+        parts.map((part) => ({ issue: 900, commit: sha, part })),
+      ),
+      tree,
+      signal: new AbortController().signal,
+    }) as unknown as StepContext;
+  assert.equal(await first.when!(step()), false, "a report that names no fixes has none to hold");
+  assert.equal(await first.when!(step(true)), true);
+  assert.equal((await first.run(step(true))).ok, true);
+  const refused = await first.run(step(false));
+  assert.equal(refused.ok, false);
+  assert.match(refused.output, /its message has no "Fixes #900"/);
+});
+
 test("reviewed keeps its path: every change reviewed, the core paths signed off", async () => {
   assert.equal(reviewed.design(TASK), "approve");
   assert.deepEqual(await stepsFor(reviewed, ["docs/plan.md"]), ["review"]);
