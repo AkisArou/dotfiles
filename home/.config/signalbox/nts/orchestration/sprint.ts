@@ -3,7 +3,14 @@
 // unprotected; and the coordinator's sign-off only for what guards main. The landing
 // check and the full check judge the rest. Its briefs waive the pre-submission proofs
 // those two run anyway. settings.json's `workflows` says which share groups take it.
-import { agent, check, decide, namedFixes, workflow } from "@signalbox/kit/orchestration/workflow";
+import {
+  agent,
+  check,
+  decide,
+  namedFixes,
+  stackCheck,
+  workflow,
+} from "@signalbox/kit/orchestration/workflow";
 import {
   allLabels,
   firstSteps,
@@ -14,6 +21,7 @@ import {
   SHARED_RULES,
 } from "./briefs.ts";
 import { ntsQuickCheck } from "./quick-check.ts";
+import { stackRecords } from "./stack-records.ts";
 
 /** What guards main: the coordinator signs these off. */
 const GUARDS = ["tooling/landing/", "tooling/gate/"];
@@ -113,3 +121,13 @@ export const sprint = workflow({
     reviewer: (task) => reviewerBrief(task, sprintReading(allLabels(task.labels, task.with))),
   },
 });
+
+/**
+ * The sprint for compiler work that owes the conformance records: past its steps a change
+ * waits to be stacked with others, one set of records on the laptops judges the stack's tip,
+ * and its members land in order. One sent back leaves the stack, which goes on without it.
+ */
+export const stacked = {
+  ...sprint,
+  stack: stackCheck("records", stackRecords(), { place: "leave" }),
+};

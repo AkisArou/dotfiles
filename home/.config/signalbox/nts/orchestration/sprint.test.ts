@@ -21,7 +21,7 @@ import {
   workerResumeBrief,
 } from "./briefs.ts";
 import { ntsQuickCheck } from "./quick-check.ts";
-import type { Ran, RunProgram } from "./quick-check.ts";
+import type { Ran, RunProgram } from "./line-job.ts";
 import { sprint, sprintReviewerInstructions, sprintWorkerInstructions } from "./sprint.ts";
 import { changedPaths, CORE_PATHS, ntsTaskParts } from "./task-parts.ts";
 

@@ -19,7 +19,7 @@ import type { FullCheckStatus } from "../status/full-check.ts";
 import { coordinatorInstructions } from "./briefs.ts";
 import { gitHubTracker } from "./github.ts";
 import type { GitHub } from "./github.ts";
-import { sprint } from "./sprint.ts";
+import { sprint, stacked } from "./sprint.ts";
 import { ntsTaskParts } from "./task-parts.ts";
 import { ntsWakeups } from "./wakeup-sources.ts";
 
@@ -81,7 +81,7 @@ export function ntsOrchestration(options: {
     refreshIssues: options.refreshIssues,
     parts: ntsTaskParts({ root: options.root, landing: landing.key, fullCheck: fullCheck.key }),
     // Beside the kit's reviewed and direct; settings.json's workflows picks one per share group.
-    workflows: { sprint },
+    workflows: { sprint, stacked },
     coordinatorInstructions,
     words: {
       proof: "the focused tests and the other proof your brief and card ask for",

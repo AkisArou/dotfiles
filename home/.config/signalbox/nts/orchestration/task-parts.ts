@@ -11,6 +11,7 @@ import type { Landed, TaskParts, Undone } from "@signalbox/kit/orchestration/tas
 import { messageIssues } from "@signalbox/kit/orchestration/workflow";
 import type { LandingStatus } from "../status/landing.ts";
 import type { FullCheckStatus } from "../status/full-check.ts";
+import { endStackChecks } from "./stack-records.ts";
 import { landingFor, landingStatus, poolStatus, runNts, treeForIssue } from "../status/commands.ts";
 import {
   joinedBrief,
@@ -53,24 +54,37 @@ const failed = (what: string, result: { code: number | null; stdout: string; std
 const TEMPFAIL = 75;
 
 /**
- * A worker returns to a kept tree (#884): its build output is the task's again. When the
- * machine cannot host its build yet, it waits for room, as a fresh take does.
+ * Runs a pool command, asking again while the pool says to (exit 75): the machine cannot
+ * host another build yet, or a gate run or disk reclamation holds the tree. The refusal
+ * changed nothing.
  */
+async function askPool(
+  root: string,
+  args: readonly string[],
+  signal: AbortSignal,
+  pauseMs: number,
+  timeout = 600_000,
+) {
+  for (;;) {
+    const result = await runNts(root, ["tooling/landing/pool.ts", ...args], { signal, timeout });
+    if (result.code !== TEMPFAIL) return result;
+    await sleep(pauseMs, undefined, { signal });
+  }
+}
+
+/** The pool tree on a branch, if any. */
+const treeOn = async (root: string, branch: string, signal: AbortSignal) =>
+  (await poolStatus(root, signal)).trees.find((tree) => tree.task === branch);
+
+/** A worker returns to a kept tree (#884): its build output is the task's again. */
 export async function attach(
   root: string,
   branch: string,
   signal: AbortSignal,
   pauseMs = 30_000,
 ): Promise<void> {
-  for (;;) {
-    const result = await runNts(root, ["tooling/landing/pool.ts", "attach", branch], {
-      signal,
-      timeout: 600_000,
-    });
-    if (result.code === 0) return;
-    if (result.code !== TEMPFAIL) throw failed(`pool.ts attach ${branch}`, result);
-    await sleep(pauseMs, undefined, { signal });
-  }
+  const result = await askPool(root, ["attach", branch], signal, pauseMs);
+  if (result.code !== 0) throw failed(`pool.ts attach ${branch}`, result);
 }
 
 /** The pool tree holding issue N's branch, if any. */
@@ -79,34 +93,17 @@ async function held(root: string, issue: number, signal: AbortSignal) {
   return tree && { path: tree.path, branch: tree.task! };
 }
 
-/**
- * A tree for issue N from the pool, at the newest main on its branch. When the machine
- * cannot host another tree's build yet (exit 75), it waits for room and asks again, as
- * attach does: the refusal changed nothing.
- */
+/** A tree for issue N from the pool, at the newest main on its branch. */
 export async function take(
   root: string,
   issue: number,
   signal: AbortSignal,
   pauseMs = 30_000,
 ): Promise<{ path: string; branch: string }> {
-  for (;;) {
-    const taken = await runNts(
-      root,
-      ["tooling/landing/pool.ts", "take", "--issue", String(issue)],
-      {
-        signal,
-        timeout: 600_000,
-      },
-    );
-    if (taken.code === TEMPFAIL) {
-      await sleep(pauseMs, undefined, { signal });
-      continue;
-    }
-    const tree = await held(root, issue, signal);
-    if (!tree) throw failed("pool.ts take", taken);
-    return tree;
-  }
+  const taken = await askPool(root, ["take", "--issue", String(issue)], signal, pauseMs);
+  const tree = await held(root, issue, signal);
+  if (!tree) throw failed("pool.ts take", taken);
+  return tree;
 }
 
 /**
@@ -114,9 +111,8 @@ export async function take(
  * under disk pressure. The pool owns when that is safe (#1066): it detaches the tree at
  * once, or records a durable detach-pending request that its upkeep completes once no
  * process, unit, build claim or resource lock uses it (a worker's own nts-<N>-* unit can
- * outlive its pane), and a resume replaces the request. Either way it exits 0. A held
- * tree lock (exit 75) is asked again once it ends; any other nonzero exit, when it could do
- * neither, is the task's fault, named.
+ * outlive its pane), and a resume replaces the request. Either way it exits 0. A nonzero
+ * exit, when it could do neither, is the task's fault, named.
  */
 export async function detach(
   root: string,
@@ -124,25 +120,77 @@ export async function detach(
   signal: AbortSignal,
   pauseMs = 30_000,
 ): Promise<void> {
-  let result = await runNts(root, ["tooling/landing/pool.ts", "detach", branch], {
-    signal,
-    timeout: 120_000,
-  });
-  // The tree's resource lock is held (a gate run or disk reclamation uses it): the refusal
-  // changed nothing, so ask again once it ends, as attach and take do (EX_TEMPFAIL).
-  while (result.code === TEMPFAIL) {
-    await sleep(pauseMs, undefined, { signal });
-    result = await runNts(root, ["tooling/landing/pool.ts", "detach", branch], {
-      signal,
-      timeout: 120_000,
-    });
-  }
+  const result = await askPool(root, ["detach", branch], signal, pauseMs, 120_000);
   if (result.code === 0) return;
   // A tree the pool reset once its change landed holds the branch no more: nothing is
   // left to detach (detach is idempotent). The pool's own status says so, not its words.
-  const pool = await poolStatus(root, signal);
-  if (!pool.trees.some((tree) => tree.task === branch)) return;
+  if (!(await treeOn(root, branch, signal))) return;
   throw failed(`pool.ts detach ${branch}`, result);
+}
+
+/**
+ * Gives back the tree of a task whose change landed. The landing does it for a change that
+ * landed as it was submitted. A stack's member landed as its replay, which the landing
+ * cannot tell is this branch's, so its tree still holds the branch here. The branch goes
+ * too once main has every commit of it; one with more stays, as the landing leaves it. A
+ * tree with uncommitted changes, or still in use, stays as a withdrawn task's does.
+ */
+export async function release(
+  root: string,
+  { path, branch }: { readonly path: string; readonly branch: string },
+  signal: AbortSignal,
+  pauseMs = 30_000,
+): Promise<void> {
+  // "landed": the pool's upkeep resets it once nothing uses it.
+  if ((await treeOn(root, branch, signal))?.state !== "held") return;
+  const git = async (...args: string[]) =>
+    (await run("git", ["--no-optional-locks", ...args], { cwd: path, timeout: 60_000, signal }))
+      .stdout;
+  if (!(await git("status", "--porcelain"))) {
+    const more = /^\+/m.test(await git("cherry", "refs/heads/main", `refs/heads/${branch}`));
+    const given = await askPool(
+      root,
+      ["give", branch, ...(more ? [] : ["--discard"])],
+      signal,
+      pauseMs,
+    );
+    if (given.code === 0) return;
+  }
+  await detach(root, branch, signal, pauseMs);
+}
+
+/** A stack's own branch, which names it in the pool's status: no issue's, so no task's tree is it. */
+const stackBranch = (id: string) => `stack-${id}`;
+
+/** A stack's tree, on its own branch: the same one each time it is asked, until released. */
+export async function stackTree(
+  root: string,
+  id: string,
+  signal: AbortSignal,
+  pauseMs = 30_000,
+): Promise<{ path: string; branch: string }> {
+  const branch = stackBranch(id);
+  const taken = await askPool(root, ["take", branch], signal, pauseMs);
+  const tree = await treeOn(root, branch, signal);
+  if (!tree) throw failed(`pool.ts take ${branch}`, taken);
+  return { path: tree.path, branch };
+}
+
+/**
+ * Gives a stack's tree back, with its own branch and the replays on it: its members' commits
+ * are on their own branches, which nothing here names. A stack that holds no tree is done.
+ */
+export async function releaseStackTree(
+  root: string,
+  id: string,
+  signal: AbortSignal,
+  pauseMs = 30_000,
+): Promise<void> {
+  const branch = stackBranch(id);
+  if (!(await treeOn(root, branch, signal))) return;
+  const given = await askPool(root, ["give", branch, "--discard"], signal, pauseMs);
+  if (given.code !== 0 && (await treeOn(root, branch, signal)))
+    throw failed(`pool.ts give ${branch}`, given);
 }
 
 /** git revert's message line naming the commit it reverts, which the full check's reverts keep. */
@@ -233,8 +281,16 @@ export function ntsTaskParts(options: {
     workspace: {
       find: (issue, signal) => held(root, issue, signal),
       take: (issue, signal) => take(root, issue, signal),
+      release: (workspace, signal) => release(root, workspace, signal),
       detach: (workspace, signal) => detach(root, workspace.branch, signal),
       attach: (workspace, signal) => attach(root, workspace.branch, signal),
+    },
+    stacks: {
+      workspace: (id, signal) => stackTree(root, id, signal),
+      async release(id, signal) {
+        await endStackChecks(id, root);
+        await releaseStackTree(root, id, signal);
+      },
     },
     changes: changedPaths,
     // The core paths a commit changes since it left main.
@@ -265,8 +321,12 @@ export function ntsTaskParts(options: {
       },
       // main's check.ts, run from the task's tree: a tree older than an option would ignore it.
       async submit(tree, commit, signal, submission) {
+        // A stack's member is submitted from the checkout, not from the stack's tree: the
+        // landing would take that one's branch for the last member's own and reset the tree
+        // under a stack that may still hold others.
+        const { stack } = submission ?? {};
         const queued = await runNts(
-          tree,
+          stack ? root : tree,
           [
             join(root, "tooling/landing/check.ts"),
             commit,
@@ -275,6 +335,7 @@ export function ntsTaskParts(options: {
             // The branch keeps its first lead's number when that issue leaves the task: the
             // landing would close it. The lead now is the one to name.
             ...(submission ? ["--issue", String(submission.lead)] : []),
+            ...(stack?.after ? ["--after", stack.after.commit] : []),
           ],
           { signal, timeout: 300_000 },
         );
