@@ -1,6 +1,6 @@
 {
-  "workerSlots": 6,
-  "submittedTasks": 6,
+  "workerSlots": 8,
+  "submittedTasks": 8,
   "maxRounds": 2,
   "regressionFixes": 2,
   "roles": {
