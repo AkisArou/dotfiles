@@ -60,6 +60,10 @@ export function agentEnvironment(
       ]),
       "--disable",
       "apps",
+      // Codex reads 32 KiB of project instructions by default and drops the rest;
+      // nts's AGENTS.md is longer.
+      "-c",
+      "project_doc_max_bytes=131072",
     ],
     claudeArgs: ["--strict-mcp-config"],
     ...(user.claudePlugins.length

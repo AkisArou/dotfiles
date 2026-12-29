@@ -52,6 +52,8 @@ test("agents start without the user's MCP servers and plugins, keeping Signalbox
     "mcp_servers.expo.enabled=false",
     "--disable",
     "apps",
+    "-c",
+    "project_doc_max_bytes=131072",
   ]);
   // Claude Code: only the --mcp-config Signalbox passes loads.
   assert.deepEqual(environment.claudeArgs, ["--strict-mcp-config"]);
