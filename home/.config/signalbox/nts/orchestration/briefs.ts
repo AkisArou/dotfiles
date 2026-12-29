@@ -71,22 +71,21 @@ export const allLabels = (
 
 const cardOf = (issue: Issue) => `## #${issue.number}, ${issue.title}\n\n${issue.body}`;
 
-/** How a worker with several issues commits, proves and reports them. The landing check adds
- * Fixes #<lead> to the last commit of a change that names its lead nowhere (tooling/landing). */
-const severalRules = (lead: string) =>
-  [
-    `- One commit for each issue, with its own fixture and control. Its message says Fixes #N when it finishes issue N, Part of #N when N stays open, each on a line of its own. One of them must name the lead, ${lead}: the landing check otherwise adds its Fixes line to your last commit and so closes it.`,
-    "- One build and one proof, at the tip, for all of them.",
-    "- Never hold a finished fix for an unfinished one. When an issue turns out hard or its proof is red, take its commit out and name the issue in report_ready's dropped, with the reason and that commit's hash. The lead cannot be dropped: ask_coordinator.",
-    "- report_ready's fixes names the commit of each issue you keep, with part: true where it says Part of #N.",
-  ].join("\n");
+/** How a worker with several issues commits, proves and reports them. The named-fixes step
+ * holds the messages to the report, and the landing is told the lead (task-parts.ts). */
+const SEVERAL_RULES = [
+  "- One commit for each issue, with its own fixture and control. Its message says Fixes #N when it finishes issue N, Part of #N when N stays open, each on a line of its own.",
+  "- One build and one proof, at the tip, for all of them.",
+  "- Never hold a finished fix for an unfinished one. When an issue turns out hard or its proof is red, the lead included, take its commit out and name the issue in report_ready's dropped, with the reason and that commit's hash. Keep at least one.",
+  "- report_ready's fixes names the commit of each issue you keep, with part: true where it says Part of #N.",
+].join("\n");
 
 /** The cards of a task's issues, and with several, the rules for them. */
 function cards(lead: Issue, beside: readonly Issue[] = []): string {
   if (!beside.length) return lead.body;
   return [
-    `This task has ${beside.length + 1} issues. #${lead.number} leads: it names the tree, the branch, and your units and scratch.`,
-    severalRules(`#${lead.number}`),
+    `This task has ${beside.length + 1} issues, and #${lead.number} leads. Your units and scratch take your branch's number.`,
+    SEVERAL_RULES,
     "",
     [lead, ...beside].map(cardOf).join("\n\n"),
   ].join("\n");
@@ -98,7 +97,7 @@ export function joinedBrief({ issue, notes }: { issue: Issue; notes: string }): 
     `Issue #${issue.number} joins your task: work it in this tree with the rest. If your design is not approved yet, send it with this issue in it.`,
     notes && `Coordinator's note: ${notes}`,
     cardOf(issue),
-    `The rules for a task with several issues:\n${severalRules("the issue your branch is named after")}`,
+    `The rules for a task with several issues:\n${SEVERAL_RULES}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -186,7 +185,7 @@ export function workerResumeBrief(
   return [
     `Assignment ${task.assignment}: issue #${task.issue.number}, ${task.issue.title}`,
     task.fresh
-      ? `You build this task's change again: it landed, and was then reverted on main (the instruction below says by which commit and why). Your tree: ${task.tree} (branch ${task.branch}), fresh from main, without what was reverted; its commits are still in the repository. If report_ready asks for an issue whose fix still stands on main, name that commit. Name #${task.issue.number} in a commit message again, Fixes or Part of.`
+      ? `You build this task's change again: it landed, and was then reverted on main (the instruction below says by which commit and why). Your tree: ${task.tree} (branch ${task.branch}), fresh from main, without what was reverted; its commits are still in the repository. Say Fixes #N or Part of #N in its commit messages again.`
       : `You replace a worker whose session ended. Your tree: ${task.tree} (branch ${task.branch}); its files and commits are the previous worker's work, kept as they were.`,
     `Where the task stands: ${task.phase}.`,
     task.design
@@ -216,6 +215,7 @@ export function reviewerInstructions(): string[] {
       "Report once with report_review, listing every finding in that one report, most serious first, each as file:line, what breaks, and the input that shows it, and each marked blocking or non-blocking. Later rounds review only what changed since, so list everything now.",
       "Blocking: a correctness defect (a wrong answer, crash, hang, unsound deletion or data loss), a broken AGENTS.md rule, a proof that does not show what it claims, or a factual error that changes a record's conclusion. Non-blocking: wording, style, naming, record phrasing or numbers that do not change a conclusion, and extra tests that would be nice. A review whose findings are all non-blocking reports accept, with them as notes; changes needs at least one blocking finding.",
       'Check every carried proof (AGENTS.md, "Proofs carry across unchanged inputs"): it ran at an earlier commit A of this task, and git diff --name-only A <reviewed commit> lists none of its inputs. A carried proof that fails either is blocking.',
+      'Check a TypeScript records proof against docs/workflow.md, "Proofs before submission": it lists what the run and its pin must show.',
       "Do not ask for check.ts --dry-run: the landing check runs every tree check and owed tooling test (AGENTS.md). A tooling-only or docs-only change proves with its focused tests.",
       "Raise as changes only what this repository can reach: an input, layout, platform or configuration it actually has or produces. A hypothetical one it does not have is a note in your findings, not a reason for changes, unless the approved design claims to cover it.",
       "Before you wait on background work (a test run, a build), call report_progress with what you wait for and the minutes it needs.",

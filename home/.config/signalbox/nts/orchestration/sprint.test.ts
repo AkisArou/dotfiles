@@ -396,10 +396,10 @@ test("a worker with several issues gets every card and the rules for them, one i
     ],
   ] as const) {
     assert.doesNotMatch(one, /several|2 issues|dropped|Part of/);
-    assert.match(several, /This task has 2 issues\. #900 leads: it names the tree, the branch/);
+    assert.match(several, /This task has 2 issues, and #900 leads\./);
     assert.match(several, /## #900, Make the thing durable\n\n\*\*Goal:\*\* durable\./);
     assert.match(several, /## #901, Name the thing\n\n\*\*Goal:\*\* a name\./);
-    assert.match(several, /One of them must name the lead, #900/);
+    assert.match(several, /its proof is red, the lead included, take its commit out/);
     assert.match(several, /One build and one proof, at the tip/);
     assert.match(several, /Never hold a finished fix for an unfinished one/);
     // Its reading covers the other card's area too.
@@ -439,7 +439,7 @@ test("the coordinator is told when to merge issues, and that a submitted task ho
   assert.doesNotMatch(told!, /one fresh worker per issue|how many tasks run at once/);
 });
 
-// What the worker's rules for several issues rest on: the landing check, in the repository.
+// Why the landing is told the lead: what it does with the issue it takes the change for.
 test("the landing closes the lead on the last commit only when no commit names it", async (t) => {
   const { namingIssue } = (await import(join(ntsConfig.root, "tooling/landing/git.ts"))) as {
     namingIssue(git: { root: string }, base: string, tip: string, issue: number): string;

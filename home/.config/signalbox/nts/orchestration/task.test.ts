@@ -192,10 +192,11 @@ test("a task goes from tree to verified through design approval, review and land
   const file = settingsFile({ path: join(directory, "settings.json") });
   const store = profiles({ project: "nts", state: state.state, settings: file.service });
   const tools = { id: "none", tools: [] };
+  const parts = ntsTaskParts({ root, landing: landing.key, fullCheck: fullCheck.key });
   const route = taskRoute({
     project: "nts",
     issues: issues.key,
-    parts: ntsTaskParts({ root, landing: landing.key, fullCheck: fullCheck.key }),
+    parts,
     profiles: store.service,
     assignments: () => work.assignments,
     agents,
@@ -534,7 +535,7 @@ test("a task goes from tree to verified through design approval, review and land
     messages.at(-1)!.text,
     /^From the coordinator: Keep the design; answer the finding\.\n\nIt decides on:\nThe review of [0-9a-f]{40} disputes/,
   );
-  assert.deepEqual(await submittedWith(), ["--no-wait"]);
+  assert.deepEqual(await submittedWith(), ["--no-wait", "--issue", "900"]);
   await report({ kind: "ready", commit, summary: "answered the finding", alone: true }, "ready-4");
 
   await phase("reviewing");
@@ -551,7 +552,7 @@ test("a task goes from tree to verified through design approval, review and land
   assert.deepEqual(JSON.parse(await readFile(join(directory, "queue.json"), "utf8")), [commit]);
   assert.deepEqual(
     await submittedWith(),
-    ["--no-wait", "--alone"],
+    ["--no-wait", "--alone", "--issue", "900"],
     "its worker asked to land by itself",
   );
 
@@ -602,4 +603,12 @@ test("a task goes from tree to verified through design approval, review and land
   // fake/5 is the fresh reviewer after the dispute: its round counted, so its launch key is new.
   assert.deepEqual(stopped.sort(), ["fake/1", "fake/2", "fake/3", "fake/4", "fake/5"]);
   assert.deepEqual(read().heldResources, []);
+
+  // A lead its worker dropped: the branch still says 900, and the landing is told 901.
+  await parts.landing.submit(root, commit, new AbortController().signal, {
+    alone: false,
+    lead: 901,
+    fixes: [],
+  });
+  assert.deepEqual(await submittedWith(), ["--no-wait", "--issue", "901"]);
 });

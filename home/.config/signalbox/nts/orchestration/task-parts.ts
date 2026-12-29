@@ -272,6 +272,9 @@ export function ntsTaskParts(options: {
             commit,
             "--no-wait",
             ...(submission?.alone ? ["--alone"] : []),
+            // The branch keeps its first lead's number when that issue leaves the task: the
+            // landing would close it. The lead now is the one to name.
+            ...(submission ? ["--issue", String(submission.lead)] : []),
           ],
           { signal, timeout: 300_000 },
         );
