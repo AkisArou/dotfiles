@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { codexInstructionsRefusal } from "@signalbox/kit/orchestration/codex-config";
 import { ntsConfig as config } from "../config.ts";
 const run = promisify(execFile);
 let failures = 0;
@@ -35,6 +36,10 @@ await Promise.all([
     run("gh", ["repo", "view", config.repo, "--json", "nameWithOwner"], { timeout: 20_000 }),
   ),
   check("tmux (persistent native terminals)", true, () => run("tmux", ["-V"])),
+  check("Codex reads all of AGENTS.md (with the agents' Codex arguments)", true, async () => {
+    const why = codexInstructionsRefusal(config.root, config.agentEnvironment.codexServerArgs);
+    if (why) throw new Error(why);
+  }),
   check("fzf (TUI finder and filters)", false, () => run("fzf", ["--version"])),
   check("lazygit (TUI Git view)", false, () => run("lazygit", ["--version"])),
   ...config.terminalPrograms
