@@ -2,17 +2,18 @@
 // TypeScript suite's, of the stack's tip, for every member at once. The laptops measure
 // them (the coordinator's macbook-records.sh), against the records in the commit itself.
 //
-// A set is known there by the stack, its attempt, the commit and the suite, so asking for
-// one again never starts a second: a host that restarts asks how its set stands and waits
-// on. A laptop that is away, or steps that were evicted or never measured, are no verdict:
-// the check is unfinished, the kit runs it again, and only the steps without a verdict are
+// A set is known there by the stack, its attempt, the commit and the suite, and submitting
+// one again makes only the jobs it lacks. So every run of the check submits: a host that
+// restarts waits on for the same set, and a submission cut off halfway is completed. A
+// laptop that is away, or steps that were evicted or never measured, are no verdict: the
+// check is unfinished, the kit runs it again, and only the steps without a verdict are
 // measured then. The kit tells the coordinator of a check that keeps failing to finish.
 //
 // Red names no culprit. A lost case is only known to be lost at the tip; which member lost
 // it takes the case's outcome on each member's own compiler, and the coordinator decides.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { StackContext, StackResult } from "@signalbox/kit/orchestration/workflow";
 import { lineJob, runProgram, said, stopUnit, TIMED_OUT } from "./line-job.ts";
@@ -23,20 +24,21 @@ const SUITES = ["test262", "typescript"] as const;
 type Suite = (typeof SUITES)[number];
 
 interface SetStatus {
-  readonly state: "waiting" | "running" | "done" | "unfinished" | "unknown";
-  readonly why?: string | null;
+  readonly state: "absent" | "waiting" | "running" | "unfinished" | "done";
 }
 interface SetResult {
   readonly ok: boolean;
-  readonly logs: string;
+  /** Every comparison that has ended; the counts are of one that ran. */
   readonly steps: readonly {
     readonly name: string;
     readonly verdict: "passed" | "lost" | "not-measured" | "evicted";
-    readonly changed: number;
-    readonly regressed: number;
-    readonly missing: number;
+    readonly why?: string;
+    readonly changed?: number;
+    readonly regressed?: number;
+    readonly missing?: number;
     /** Every lost case, a line each: its kind, a tab, the case and what became of it. */
-    readonly lost: string | null;
+    readonly lost?: string;
+    readonly log?: string;
   }[];
 }
 
@@ -50,7 +52,7 @@ const buildUnit = (stack: string) => `nts-stack-${stack}.service`;
 
 /** The first lost cases of a step, and where every one is. */
 function lostCases(step: SetResult["steps"][number]): string {
-  const counts = `${step.name}: ${step.regressed} regressed, ${step.changed} changed, ${step.missing} missing`;
+  const counts = `${step.name}: ${step.regressed ?? 0} regressed, ${step.changed ?? 0} changed, ${step.missing ?? 0} missing`;
   if (!step.lost) return counts;
   const lines = existsSync(step.lost)
     ? readFileSync(step.lost, "utf8").split("\n").filter(Boolean)
@@ -89,32 +91,28 @@ export function stackRecords(options: RecordsOptions = {}) {
     }
     const states = () => Promise.all(SUITES.map((suite) => ask<SetStatus>("status", suite)));
 
-    let built = false;
-    for (const [at, { state }] of (await states()).entries()) {
-      if (state !== "unknown" && state !== "unfinished") continue;
-      // A set that was submitted keeps its compiler; only a new one needs the tip's.
-      if (state === "unknown" && !built) {
-        const job = await lineJob(
-          {
-            name: "stack-build",
-            unit: buildUnit(id),
-            what: `stack ${id.slice(0, 8)} build of ${tip.slice(0, 12)}`,
-            tree,
-            command: ["cargo", "build", "--release"],
-            seconds: buildSeconds,
-          },
-          signal,
-          run,
+    // Only a set the laptops don't have yet needs the tip's compiler; they keep a copy of it.
+    if ((await states()).some(({ state }) => state === "absent")) {
+      const job = await lineJob(
+        {
+          name: "stack-build",
+          unit: buildUnit(id),
+          what: `stack ${id.slice(0, 8)} build of ${tip.slice(0, 12)}`,
+          tree,
+          command: ["cargo", "build", "--release"],
+          seconds: buildSeconds,
+        },
+        signal,
+        run,
+      );
+      if (job.kills > 0 || TIMED_OUT.includes(job.code))
+        throw new Error(
+          `the build of ${tip} was ${job.kills > 0 ? "killed: the machine ran out of memory" : `stopped after ${buildSeconds} s`}`,
         );
-        if (job.kills > 0 || TIMED_OUT.includes(job.code))
-          throw new Error(
-            `the build of ${tip} was ${job.kills > 0 ? "killed: the machine ran out of memory" : `stopped after ${buildSeconds} s`}`,
-          );
-        if (job.code !== 0)
-          return { ok: false, output: `The stack's tip ${tip} does not build:\n${job.output}` };
-        built = true;
-      }
-      const suite = SUITES[at]!;
+      if (job.code !== 0)
+        return { ok: false, output: `The stack's tip ${tip} does not build:\n${job.output}` };
+    }
+    for (const suite of SUITES) {
       // Naming one backend means exactly those named; none is C and LLVM.
       const backends = suite === "typescript" && paths.some(reachesJvm) ? ["c", "llvm", "jvm"] : [];
       await ask(
@@ -130,7 +128,7 @@ export function stackRecords(options: RecordsOptions = {}) {
       await sleep(pauseMs, undefined, { signal });
       sets = await states();
     }
-    const gone = sets.findIndex(({ state }) => state === "unknown");
+    const gone = sets.findIndex(({ state }) => state === "absent");
     if (gone >= 0) throw new Error(`the laptops no longer know the ${SUITES[gone]} set of ${tip}`);
 
     const results = await Promise.all(SUITES.map((suite) => ask<SetResult>("result", suite)));
@@ -139,7 +137,9 @@ export function stackRecords(options: RecordsOptions = {}) {
     const open = steps.filter(
       (step) => step.verdict === "not-measured" || step.verdict === "evicted",
     );
-    const unmeasured = open.map((step) => `${step.name} (${step.verdict})`).join(", ");
+    const unmeasured = open
+      .map((step) => `${step.name} (${step.verdict}${step.why ? `: ${step.why}` : ""})`)
+      .join(", ");
     // A lost case is lost whatever the steps still to be measured would say.
     if (lost.length)
       return {
@@ -154,13 +154,12 @@ export function stackRecords(options: RecordsOptions = {}) {
     if (results.every((result) => result.ok))
       return {
         ok: true,
-        output: `${steps.length} record steps passed at ${tip}: ${steps.map((step) => step.name).join(", ")}; logs ${results.map((result) => result.logs).join(" ")}`,
+        output: `${steps.length} record steps passed at ${tip}: ${steps.map((step) => step.name).join(", ")}; logs ${[...new Set(steps.flatMap(({ log }) => (log ? [dirname(log)] : [])))].join(" ")}`,
       };
-    const why = sets.flatMap(({ why }) => (why ? [why] : [])).join("; ");
     return {
       ok: false,
       unfinished: true,
-      output: `No verdict on ${unmeasured || "the records"}${why ? `: ${why}` : ""}`,
+      output: `No verdict on ${unmeasured || "the records"}`,
     };
   };
 }

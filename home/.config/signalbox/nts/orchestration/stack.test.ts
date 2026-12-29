@@ -143,7 +143,7 @@ test("a stack's members are submitted from the checkout, each after the one befo
   );
 });
 
-type Step = { name: string; verdict: string; lost?: string };
+type Step = { name: string; verdict: string; why?: string; lost?: string };
 /** The laptops' script and the machine's line, answering from `sets`: each suite's state as it changes. */
 function laptops(
   states: Record<string, string[]>,
@@ -170,17 +170,18 @@ function laptops(
     if (verb === "status") {
       const state = left.length > 1 ? left.shift()! : left[0]!;
       if (state === "away") return ran("", 255, "ssh: no route to host");
-      return ran({ state, why: state === "unfinished" ? "the MacBook is asleep" : null });
+      return ran({ suite, state, jobs: [] });
     }
     calls.push([verb!, suite, ...rest.slice(rest.indexOf("--suite") + 2)]);
-    if (verb === "submit") return ran({ state: "waiting" });
+    if (verb === "submit") return ran({ suite, state: "waiting", jobs: [] });
+    const counts = (lost: boolean) => ({ changed: 0, regressed: lost ? 12 : 0, missing: 0 });
     const measured = (steps[suite] ?? [{ name: `${suite}-c`, verdict: "passed" }]).map((step) => ({
-      ...{ changed: 0, regressed: step.verdict === "lost" ? 12 : 0, missing: 0, lost: null },
+      // One that never ran has no counts and no log.
+      ...(step.why ? {} : { ...counts(step.verdict === "lost"), log: `/logs/${suite}/c.log` }),
       ...step,
     }));
     return ran({
       ok: measured.every((step) => step.verdict === "passed"),
-      logs: `/logs/${suite}`,
       steps: measured,
     });
   };
@@ -213,10 +214,11 @@ test("the stacked workflow is the sprint, landing in stacks", () => {
 });
 
 test("a stack's records are submitted once, for its tip, and waited for", async () => {
-  const states = ["unknown", "waiting", "running", "done"];
+  const states = ["absent", "waiting", "running", "done"];
   const first = laptops({ test262: [...states], typescript: [...states] });
   const passed = await first.check();
   assert.equal(passed.ok, true, passed.output);
+  assert.match(passed.output, /; logs \/logs\/test262 \/logs\/typescript$/);
   const submitted = ["--kind", "stack", "--tree", process.cwd(), "--binary"];
   submitted.push(join(process.cwd(), "target/release/nts"));
   assert.deepEqual(first.calls, [
@@ -226,19 +228,20 @@ test("a stack's records are submitted once, for its tip, and waited for", async 
     ["result", "test262"],
     ["result", "typescript"],
   ]);
-  // The host restarted meanwhile: it waits on for the same sets.
+  // The host restarted meanwhile. The same sets are submitted again, without a build: a
+  // submission cut off halfway leaves a set that is done and lacks jobs.
   const again = laptops({ test262: ["running", "done"], typescript: ["done"] });
   assert.equal((await again.check()).ok, true);
   assert.deepEqual(
     again.calls.map(([verb]) => verb),
-    ["result", "result"],
+    ["submit", "submit", "result", "result"],
   );
   // The JVM is measured beside C and LLVM unless only those two's own code changes.
   for (const path of ["compiler/core/a.rs", "tests/typescript/a/b.ts", "Cargo.lock", "new/c.rs"]) {
-    const jvm = laptops({ test262: ["done"], typescript: ["unknown", "done"] });
+    const jvm = laptops({ test262: ["done"], typescript: ["absent", "done"] });
     await jvm.check(["runtime/c/nts_runtime.h", path]);
     assert.deepEqual(
-      jvm.calls[1]!.slice(-6),
+      jvm.calls[2]!.slice(-6),
       ["--backend", "c", "--backend", "llvm", "--backend", "jvm"],
       path,
     );
@@ -251,19 +254,19 @@ test("a stack's records are submitted once, for its tip, and waited for", async 
 test("a laptop that is away or steps nobody measured are no verdict, and are asked for again", async () => {
   const asleep = laptops(
     { test262: ["done"], typescript: ["running", "unfinished"] },
-    { typescript: [{ name: "typescript-llvm", verdict: "evicted" }] },
+    { typescript: [{ name: "typescript-llvm", verdict: "evicted", why: "the MacBook is asleep" }] },
   );
   assert.deepEqual(await asleep.check(), {
     ok: false,
     unfinished: true,
-    output: "No verdict on typescript-llvm (evicted): the MacBook is asleep",
+    output: "No verdict on typescript-llvm (evicted: the MacBook is asleep)",
   });
-  // The kit runs the check again: only that set is submitted, with the compiler it has.
+  // The kit runs the check again: the sets are submitted with the compiler they have.
   const again = laptops({ test262: ["done"], typescript: ["unfinished", "running", "done"] });
   assert.equal((await again.check()).ok, true);
   assert.deepEqual(
     again.calls.map(([verb]) => verb),
-    ["submit", "result", "result"],
+    ["submit", "submit", "result", "result"],
   );
   // A throw is unfinished to the kit too.
   const away = laptops({ test262: ["away"], typescript: ["done"] });
@@ -281,7 +284,7 @@ test("a lost case is a red that blames nobody, and a tip that does not build is 
   const red = await laptops(
     { test262: ["unfinished", "unfinished"], typescript: ["done"] },
     {
-      test262: [{ name: "language-c", verdict: "not-measured" }],
+      test262: [{ name: "language-c", verdict: "not-measured", why: "dropped" }],
       typescript: [{ name: "typescript-c", verdict: "lost", lost }],
     },
   ).check();
@@ -290,11 +293,11 @@ test("a lost case is a red that blames nobody, and a tip that does not build is 
   assert.equal(red.culprits, undefined);
   assert.match(red.output, /^typescript-c: 12 regressed, 0 changed, 0 missing; every case: /m);
   assert.equal(red.output.match(/REGRESSED/g)?.length, 10);
-  assert.match(red.output, /^Without a verdict: language-c \(not-measured\)$/m);
+  assert.match(red.output, /^Without a verdict: language-c \(not-measured: dropped\)$/m);
   assert.match(red.output, /in order: #900 at a{12}, #901 at b{12}\. None is blamed/);
 
   const broken = laptops(
-    { test262: ["unknown"], typescript: ["unknown"] },
+    { test262: ["absent"], typescript: ["absent"] },
     {},
     {
       code: 101,
