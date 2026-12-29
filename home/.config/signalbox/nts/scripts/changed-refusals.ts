@@ -7,7 +7,9 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [compiler, ...programs] = process.argv.slice(2);
-const gate = await import(pathToFileURL(join(process.cwd(), "tooling/gate/example-refusals.ts")).href);
+const gate = await import(
+  pathToFileURL(join(process.cwd(), "tooling/gate/example-refusals.ts")).href
+);
 const limits: Map<string, number> = gate.readExampleRefusals();
 const lines = await Promise.all(
   programs.map(async (program) => {
