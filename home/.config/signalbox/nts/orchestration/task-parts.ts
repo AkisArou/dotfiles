@@ -222,16 +222,10 @@ export function ntsTaskParts(options: {
     },
     changes: changedPaths,
     // The core paths a commit changes since it left main.
-    async signoff(tree, commit) {
-      const { stdout } = await run(
-        "git",
-        ["--no-optional-locks", "diff", "--name-only", `main...${commit}`],
-        { cwd: tree, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
-      );
-      return stdout
-        .split("\n")
-        .filter((path) => path && CORE_PATHS.some((prefix) => path.startsWith(prefix)));
-    },
+    signoff: async (tree, commit) =>
+      (await changedPaths(tree, commit)).filter((path) =>
+        CORE_PATHS.some((prefix) => path.startsWith(prefix)),
+      ),
     landing: {
       requires: [options.landing],
       view: (get) =>

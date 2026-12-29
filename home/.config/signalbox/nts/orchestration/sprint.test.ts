@@ -157,10 +157,15 @@ test("a change's paths are those since it left main, a moved file at both its pl
   await git("checkout", "-q", "-b", "900");
   await mkdir(join(tree, "tooling/other"));
   await git("mv", "tooling/gate/test-layout.ts", "tooling/other/layout.ts");
-  assert.deepEqual(await changedPaths(tree, await commit()), [
+  const moved = await commit();
+  assert.deepEqual(await changedPaths(tree, moved), [
     "tooling/gate/test-layout.ts",
     "tooling/other/layout.ts",
   ]);
+  // So moving a file out of a guarded folder still asks for reviewed's sign-off.
+  const unread = {} as Capability<never>;
+  const { signoff } = ntsTaskParts({ root: tree, landing: unread, fullCheck: unread });
+  assert.deepEqual(await signoff!(tree, moved), ["tooling/gate/test-layout.ts"]);
 });
 
 const issue = {
