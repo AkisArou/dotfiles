@@ -1,0 +1,665 @@
+{
+  "schemaVersion": 1,
+  "id": "2026-12-27-256fac685309-5bfee2b5dc134b7fafd5c5343c6199fe",
+  "startedAt": "2026-12-27T18:11:50.725Z",
+  "finishedAt": "2026-12-27T22:37:52.415Z",
+  "complete": true,
+  "inventory": [],
+  "columns": [
+    "nts C",
+    "nts LLVM",
+    "nts JVM",
+    "C++",
+    "Java",
+    "node",
+    "Bun JIT",
+    "Bun AOT",
+    "ScriptC",
+    "nts f64"
+  ],
+  "sourceCommit": "256fac685309fc9a92a34f1877b135f89569a9c1",
+  "compiler": {
+    "commit": "256fac685309fc9a92a34f1877b135f89569a9c1",
+    "sha256": "c955124240b6f3e60ae83deedf97ae7abd66871bc2c14c6edc83c719be50d9ed"
+  },
+  "harness": {},
+  "machine": {},
+  "comparators": { "node": { "version": "v26.13.0" } },
+  "verdictPolicy": {},
+  "provenance": { "kind": "official nts-bench" },
+  "rows": [
+    {
+      "name": "json-scan",
+      "workloadIdentity": "5a20f04f0ca61aa0720eef83e23eb37eeff305b79e59feeec37b4f229f23e36f",
+      "eligibleForBest": true,
+      "cells": {
+        "nts C": {
+          "status": "OK",
+          "nanoseconds": 1315.2531,
+          "spread": 1.011164999344993,
+          "checksum": "4090000000000000",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "ns_per_op": 1315.2531,
+            "checksum": "4090000000000000",
+            "spread": 1.011164999344993,
+            "warm_capped": false,
+            "instructions": null,
+            "counted_reps": null
+          }
+        },
+        "C++": {
+          "status": "NOT_PROVIDED",
+          "nanoseconds": null,
+          "spread": null,
+          "checksum": null,
+          "verified": false,
+          "reason": "Reference was unavailable",
+          "details": null
+        },
+        "node": {
+          "status": "OK",
+          "nanoseconds": 2419.1141,
+          "spread": 1.0114906940520083,
+          "checksum": "4090000000000000",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "attempts": [
+              {
+                "command": ["timeout"],
+                "cpu5": {
+                  "clockTicksPerSecond": 100,
+                  "niceTicks": 0,
+                  "ticks": [0],
+                  "userTicks": 0
+                },
+                "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-json-scan",
+                "finishedAt": "2026-12-27T21:12:34.976Z",
+                "signal": null,
+                "startedAt": "2026-12-27T21:12:34.587Z",
+                "status": 0,
+                "stderr": "NTS_BENCH_SINK 4193e9d000000000\n",
+                "stdout": "2446.9114 4090000000000000\n",
+                "wallNanoseconds": 388747923
+              }
+            ],
+            "build": null,
+            "coldStartup": {
+              "argv": ["/home/akisarou/.asdf/installs/nodejs/26.13.0/bin/node"],
+              "environmentSha256": "399785cfb123dbcd785b1e8254747a5875c143fc28f1907098394758e87543d6",
+              "kind": "process launch through first completed workload, separate from warm throughput",
+              "launch": {
+                "maxRssKib": 84404,
+                "siblingTicks": 0,
+                "signal": null,
+                "status": 0,
+                "stdoutSha256": "cf8315770ac8b850aff5a4ad6654c9f659c852ec11d1b0e11298ebce9e288f69",
+                "systemMicroseconds": 19015,
+                "timedOut": false,
+                "userMicroseconds": 61135,
+                "wallNanoseconds": 80764333
+              },
+              "launcherSha256": "db157622cceec6dca9281719db10ffb1c0a25728642d55ee6543cc99bc2a8349",
+              "protocol": "launch-to-exit-v1",
+              "status": "OK",
+              "wallNanoseconds": 80764333
+            }
+          }
+        }
+      },
+      "verdicts": {
+        "nts C": { "node": { "kind": "WON", "ratio": 0.5436920482584926, "tolerance": null } }
+      },
+      "builds": {
+        "version": 1,
+        "stages": [
+          {
+            "kind": "thread",
+            "column": "program",
+            "phase": "capture",
+            "cpu_s": 0.00013599999999769352,
+            "basis": "getrusage-RUSAGE_THREAD-v1; shared checker CPU excluded",
+            "complete": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "startup-empty",
+      "kind": "launch",
+      "workloadIdentity": "0190b4d43b7606abee07f25207ad90e9b4c2820d52ed7a5c2454f1cb9a8cf4c9",
+      "eligibleForBest": true,
+      "cells": {
+        "nts C": {
+          "status": "OK",
+          "nanoseconds": 185479,
+          "spread": 1.042242102165137,
+          "checksum": "e3b0c44298fc1c14",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "launch": {
+              "protocol": "launch-to-exit-v1",
+              "warmups": [
+                {
+                  "wallNanoseconds": 292109,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 0,
+                  "systemMicroseconds": 243,
+                  "maxRssKib": 1596,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              ],
+              "launches": [
+                {
+                  "wallNanoseconds": 180799,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 163,
+                  "systemMicroseconds": 0,
+                  "maxRssKib": 1596,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              ],
+              "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "environmentSha256": "a89108a1a69795cd4db862289a0c19f2b199645f7e33612346d83022fffe3b05"
+            },
+            "recipe": {
+              "tool": "nts build",
+              "backend": "c",
+              "product": "app.cli",
+              "command": [
+                "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts"
+              ],
+              "ntsSha256": "e3d7ebe5b2c2a77c7a29cad521f1aaac7d74a542835d8e1f3d7baedff62efcf8",
+              "ntsSourceDigest": "5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89",
+              "ntsVersion": "nts 0.0.0\nsnapshot schema v63\nfrontend tsrs 0.24.0 (86de03ae428a956686af29177b50f0fdf4aee059)\nTypeScript commit 3e9236361fa97a9e6c685f4833ac457ae2d8c50a\ntsrs local patch yield-thenable-diagnostics-and-check-state 31522736dd21d79d6c655aee82fdeeef2c35b00f0564cad1718615c8d1917840\ntsrs local patch merge-compiler-options-visible fbb196a40bbcd454d124bc9d6291e2fdb7634aba0f5f666816a2605e2419e40e\nsource digest 5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89\nbinary /home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts\nlinked 1798394532 -- below `git log -1 --format=%ct <commit>` means it predates that commit; above proves nothing, a rebuild is not a pull",
+              "config": "import { defineConfig, app } from \"/home/akisarou/.cache/nts-full-check/bench/tooling/config/src/index.ts\";\nexport default defineConfig({ tsconfig: \"./tsconfig.json\", products: { program: app.cli({ entry: \"/home/akisarou/.cache/nts-full-check/bench/benchmarks/cases/startup-empty/case.ts\", backend: \"c\" }) } });\n",
+              "build": {
+                "command": ["taskset"],
+                "cwd": "/home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c",
+                "startedAt": "2026-12-27T22:10:44.796Z",
+                "finishedAt": "2026-12-27T22:10:47.742Z",
+                "status": 0,
+                "signal": null,
+                "stdout": "building `program` for linux-gnu into /home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c/out/program/linux-gnu-x86_64\nwrote program.c, main.c, nts_runtime.c, nts_uv_host.h, nts_uv_host.c to /home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c/out/program/linux-gnu-x86_64\n  /home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c/out/program/linux-gnu-x86_64/program\n1 artifact(s) under /home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c/out\n",
+                "stderr": "",
+                "wallNanoseconds": 2946282981,
+                "cpu5": { "ticks": [0], "userTicks": 0, "niceTicks": 0, "clockTicksPerSecond": 100 }
+              },
+              "artifactSha256": "7150df7f19e1785a968d2d7737a0adac2c13481fd23ed03f9f8c2221589f1c2e"
+            },
+            "argv": [
+              "/home/akisarou/.cache/nts-full-check/bench/target/bench/startup-empty.launch/nts-c/out/program/linux-gnu-x86_64/program"
+            ],
+            "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-startup-empty",
+            "stdout": ""
+          }
+        },
+        "C++": {
+          "status": "NOT_PROVIDED",
+          "nanoseconds": null,
+          "spread": null,
+          "checksum": null,
+          "verified": false,
+          "reason": "No hand-written reference for a launch case",
+          "details": null
+        },
+        "node": {
+          "status": "OK",
+          "nanoseconds": 38252560,
+          "spread": 1.0393905566452046,
+          "checksum": "e3b0c44298fc1c14",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "launch": {
+              "protocol": "launch-to-exit-v1",
+              "warmups": [
+                {
+                  "wallNanoseconds": 37679195,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 27527,
+                  "systemMicroseconds": 9841,
+                  "maxRssKib": 63988,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              ],
+              "launches": [
+                {
+                  "wallNanoseconds": 37712498,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 22499,
+                  "systemMicroseconds": 14764,
+                  "maxRssKib": 64032,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              ],
+              "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "environmentSha256": "a89108a1a69795cd4db862289a0c19f2b199645f7e33612346d83022fffe3b05"
+            },
+            "flags": [],
+            "argv": ["/home/akisarou/.asdf/installs/nodejs/26.13.0/bin/node"],
+            "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-startup-empty",
+            "stdout": ""
+          }
+        }
+      },
+      "verdicts": {
+        "nts C": { "node": { "kind": "WON", "ratio": 0.004848799662035691, "tolerance": null } }
+      },
+      "builds": {
+        "version": 1,
+        "stages": [
+          {
+            "kind": "thread",
+            "column": "nts C",
+            "phase": "capture",
+            "cpu_s": 0.00016600000000721593,
+            "basis": "getrusage-RUSAGE_THREAD-v1; shared checker CPU excluded",
+            "complete": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "rss-clbg-binary-trees-10",
+      "kind": "peak-rss",
+      "sized": { "case": "clbg-binary-trees", "function": "work", "input": 10 },
+      "workloadIdentity": "cd6b5681c126641ba00aceea182b56cdba492b652a4dc83ce6fe82363ed96431",
+      "eligibleForBest": true,
+      "cells": {
+        "nts C": {
+          "status": "OK",
+          "nanoseconds": 1094558,
+          "spread": 1.0376797546434582,
+          "checksum": "f3e470a15d095f6e",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "launch": {
+              "protocol": "launch-to-exit-v1",
+              "warmups": [
+                {
+                  "wallNanoseconds": 1237971,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 1134,
+                  "systemMicroseconds": 0,
+                  "maxRssKib": 1928,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48"
+                }
+              ],
+              "launches": [
+                {
+                  "wallNanoseconds": 1589471,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 0,
+                  "systemMicroseconds": 1521,
+                  "maxRssKib": 1928,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48"
+                }
+              ],
+              "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48",
+              "environmentSha256": "5b2641154bb58461e6cee0465c2e90941ea6a272aba2db53a2be1fbfd2ac87b9"
+            },
+            "recipe": {
+              "tool": "nts build",
+              "backend": "c",
+              "product": "app.cli",
+              "command": [
+                "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts"
+              ],
+              "ntsSha256": "e3d7ebe5b2c2a77c7a29cad521f1aaac7d74a542835d8e1f3d7baedff62efcf8",
+              "ntsSourceDigest": "5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89",
+              "ntsVersion": "nts 0.0.0\nsnapshot schema v63\nfrontend tsrs 0.24.0 (86de03ae428a956686af29177b50f0fdf4aee059)\nTypeScript commit 3e9236361fa97a9e6c685f4833ac457ae2d8c50a\ntsrs local patch yield-thenable-diagnostics-and-check-state 31522736dd21d79d6c655aee82fdeeef2c35b00f0564cad1718615c8d1917840\ntsrs local patch merge-compiler-options-visible fbb196a40bbcd454d124bc9d6291e2fdb7634aba0f5f666816a2605e2419e40e\nsource digest 5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89\nbinary /home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts\nlinked 1798394532 -- below `git log -1 --format=%ct <commit>` means it predates that commit; above proves nothing, a rebuild is not a pull",
+              "config": "import { defineConfig, app } from \"/home/akisarou/.cache/nts-full-check/bench/tooling/config/src/index.ts\";\nexport default defineConfig({ tsconfig: \"./tsconfig.json\", products: { program: app.cli({ entry: \"/home/akisarou/.cache/nts-full-check/bench/benchmarks/cases/rss-clbg-binary-trees-10/case.ts\", backend: \"c\" }) } });\n",
+              "build": {
+                "command": ["taskset"],
+                "cwd": "/home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c",
+                "startedAt": "2026-12-27T21:58:33.531Z",
+                "finishedAt": "2026-12-27T21:58:37.815Z",
+                "status": 0,
+                "signal": null,
+                "stdout": "building `program` for linux-gnu into /home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c/out/program/linux-gnu-x86_64\nwrote program.c, main.c, nts_runtime.c, nts_uv_host.h, nts_uv_host.c to /home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c/out/program/linux-gnu-x86_64\n  /home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c/out/program/linux-gnu-x86_64/program\n1 artifact(s) under /home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c/out\n",
+                "stderr": "",
+                "wallNanoseconds": 4283604021,
+                "cpu5": { "ticks": [0], "userTicks": 0, "niceTicks": 0, "clockTicksPerSecond": 100 }
+              },
+              "artifactSha256": "ad3fff7423bb2eacdd735e377bc876c4e50668a284562a6569de0de54cd57101"
+            },
+            "argv": [
+              "/home/akisarou/.cache/nts-full-check/bench/target/bench/rss-clbg-binary-trees-10.launch/nts-c/out/program/linux-gnu-x86_64/program"
+            ],
+            "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-rss-clbg-binary-trees-10",
+            "stdout": "949178978\n"
+          },
+          "peakRss": { "bytes": 1974272, "spread": 1 }
+        },
+        "C++": {
+          "status": "NOT_PROVIDED",
+          "nanoseconds": null,
+          "spread": null,
+          "checksum": null,
+          "verified": false,
+          "reason": "A peak-RSS row launches a whole program; the hand-written references are linked to the throughput driver only",
+          "details": null,
+          "peakRss": null
+        },
+        "node": {
+          "status": "OK",
+          "nanoseconds": 56265356,
+          "spread": 1.0717081736739904,
+          "checksum": "f3e470a15d095f6e",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "launch": {
+              "protocol": "launch-to-exit-v1",
+              "warmups": [
+                {
+                  "wallNanoseconds": 55202191,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 39165,
+                  "systemMicroseconds": 15653,
+                  "maxRssKib": 74232,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48"
+                }
+              ],
+              "launches": [
+                {
+                  "wallNanoseconds": 61171633,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 46518,
+                  "systemMicroseconds": 13790,
+                  "maxRssKib": 73764,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48"
+                }
+              ],
+              "stdoutSha256": "f3e470a15d095f6e9c2fad7b31d3302194f299198eb2bb1fb6888f519e8e8c48",
+              "environmentSha256": "5b2641154bb58461e6cee0465c2e90941ea6a272aba2db53a2be1fbfd2ac87b9"
+            },
+            "flags": [],
+            "argv": ["/home/akisarou/.asdf/installs/nodejs/26.13.0/bin/node"],
+            "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-rss-clbg-binary-trees-10",
+            "stdout": "949178978\n"
+          },
+          "peakRss": { "bytes": 75816960, "spread": 1.0025412273587455 }
+        }
+      },
+      "verdicts": {
+        "nts C": { "node": { "kind": "WON", "ratio": 0.026039978390059428, "tolerance": null } }
+      },
+      "builds": {
+        "version": 1,
+        "stages": [
+          {
+            "kind": "thread",
+            "column": "nts C",
+            "phase": "capture",
+            "cpu_s": 0.000438000000002603,
+            "basis": "getrusage-RUSAGE_THREAD-v1; shared checker CPU excluded",
+            "complete": true
+          }
+        ]
+      },
+      "growth": {
+        "nts C": "GROWS",
+        "nts LLVM": "GROWS",
+        "nts JVM": "UNESTABLISHED",
+        "C++": "UNESTABLISHED",
+        "Java": "UNESTABLISHED",
+        "node": "GROWS",
+        "Bun JIT": "GROWS",
+        "Bun AOT": "GROWS",
+        "ScriptC": "GROWS",
+        "nts f64": "UNESTABLISHED"
+      }
+    },
+    {
+      "name": "size-hello",
+      "kind": "executable-size",
+      "workloadIdentity": "f11c70fb1cf48209b083709fa386d3006c7462786226272d1ec5d67055f3a7dc",
+      "eligibleForBest": true,
+      "cells": {
+        "nts C": {
+          "status": "OK",
+          "nanoseconds": 185811,
+          "spread": 1.0450321814148922,
+          "checksum": "853ff93762a06ddb",
+          "verified": true,
+          "reason": null,
+          "details": {
+            "launch": {
+              "protocol": "launch-to-exit-v1",
+              "warmups": [
+                {
+                  "wallNanoseconds": 370027,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 314,
+                  "systemMicroseconds": 0,
+                  "maxRssKib": 1668,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020"
+                }
+              ],
+              "launches": [
+                {
+                  "wallNanoseconds": 198135,
+                  "status": 0,
+                  "signal": null,
+                  "timedOut": false,
+                  "userMicroseconds": 179,
+                  "systemMicroseconds": 0,
+                  "maxRssKib": 1660,
+                  "siblingTicks": 0,
+                  "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020"
+                }
+              ],
+              "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020",
+              "environmentSha256": "66be870c035ff9361b13b3d051dc093f1db5fd2f73a83cbd799e6e2be4af76b4"
+            },
+            "recipe": {
+              "tool": "nts build",
+              "backend": "c",
+              "product": "app.cli",
+              "command": [
+                "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts"
+              ],
+              "ntsSha256": "e3d7ebe5b2c2a77c7a29cad521f1aaac7d74a542835d8e1f3d7baedff62efcf8",
+              "ntsSourceDigest": "5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89",
+              "ntsVersion": "nts 0.0.0\nsnapshot schema v63\nfrontend tsrs 0.24.0 (86de03ae428a956686af29177b50f0fdf4aee059)\nTypeScript commit 3e9236361fa97a9e6c685f4833ac457ae2d8c50a\ntsrs local patch yield-thenable-diagnostics-and-check-state 31522736dd21d79d6c655aee82fdeeef2c35b00f0564cad1718615c8d1917840\ntsrs local patch merge-compiler-options-visible fbb196a40bbcd454d124bc9d6291e2fdb7634aba0f5f666816a2605e2419e40e\nsource digest 5ef833fd846d608fe62b4f951137d89e30799c8880f661321c465daedf6cda89\nbinary /home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts\nlinked 1798394532 -- below `git log -1 --format=%ct <commit>` means it predates that commit; above proves nothing, a rebuild is not a pull",
+              "config": "import { defineConfig, app } from \"/home/akisarou/.cache/nts-full-check/bench/tooling/config/src/index.ts\";\nexport default defineConfig({ tsconfig: \"./tsconfig.json\", products: { program: app.cli({ entry: \"/home/akisarou/.cache/nts-full-check/bench/benchmarks/cases/size-hello/case.ts\", backend: \"c\" }) } });\n",
+              "clang": {
+                "path": "/usr/bin/clang",
+                "sha256": "6d942149e604a21ab7175ae5dc07a0460fd66f3ee0e98438ff59850c0f410eb8",
+                "version": "clang version 23.1.7\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin"
+              },
+              "build": {
+                "command": ["taskset"],
+                "cwd": "/home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c",
+                "startedAt": "2026-12-27T22:03:24.104Z",
+                "finishedAt": "2026-12-27T22:03:26.074Z",
+                "status": 0,
+                "signal": null,
+                "stdout": "building `program` for linux-gnu into /home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out/program/linux-gnu-x86_64\nwrote program.c, main.c, nts_runtime.c, nts_uv_host.h, nts_uv_host.c to /home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out/program/linux-gnu-x86_64\n  /home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out/program/linux-gnu-x86_64/program\n1 artifact(s) under /home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out\n",
+                "stderr": "",
+                "wallNanoseconds": 1970542442,
+                "cpu5": { "ticks": [0], "userTicks": 0, "niceTicks": 0, "clockTicksPerSecond": 100 }
+              },
+              "artifactSha256": "fb09336a9a522a2ed79bb47231e6d5e6f001ca0d692d75c1276e80aed4d637f9"
+            },
+            "argv": [
+              "/home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out/program/linux-gnu-x86_64/program"
+            ],
+            "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-size-hello",
+            "stdout": "hello, world\n"
+          },
+          "executableSize": {
+            "protocol": "executable-file-bytes-v1",
+            "shipped": {
+              "path": "/home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-c/out/program/linux-gnu-x86_64/program",
+              "bytes": 512056,
+              "sha256": "fb09336a9a522a2ed79bb47231e6d5e6f001ca0d692d75c1276e80aed4d637f9"
+            },
+            "stripped": {
+              "path": "/home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-C/stripped-product",
+              "bytes": 109872,
+              "sha256": "bf332a4b7839eb2c95ab002cf5ed46cf171a1e6cd09833aba93777970a117092"
+            },
+            "strip": {
+              "path": "/usr/bin/llvm-strip",
+              "version": "llvm-strip, compatible with GNU strip\nLLVM (http://llvm.org/):\n  LLVM version 23.1.7\n  Optimized build.",
+              "sha256": "c35eec950bcfb792eff3bdf1e87aaaacc99082859eaae8f69dead7bf1d7b789f"
+            },
+            "stripArguments": [
+              "--strip-all",
+              "/home/akisarou/.cache/nts-full-check/bench/target/bench/size-hello.launch/nts-C/stripped-product"
+            ],
+            "clang": {
+              "path": "/usr/bin/clang",
+              "version": "clang version 23.1.7\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin",
+              "sha256": "6d942149e604a21ab7175ae5dc07a0460fd66f3ee0e98438ff59850c0f410eb8"
+            },
+            "interpreter": "/lib64/ld-linux-x86-64.so.2",
+            "needed": ["libc.so.6"],
+            "sharedLibraries": [
+              {
+                "path": "/usr/lib/ld-linux-x86-64.so.2",
+                "bytes": 263152,
+                "sha256": "2dcb0d5e2c3809af1b4dc9ed311d67d6d6541ace2519b36434797d2f20c14cb5"
+              },
+              {
+                "path": "/usr/lib/libc.so.6",
+                "bytes": 2215072,
+                "sha256": "79e49ff45c40ad03f95b220a70eb80acf61f04b230711f8a94cec2db0dfe7b13"
+              }
+            ],
+            "sharedLibraryBytes": 2478224,
+            "runtime": "nts runtime linked into the product; native dependencies disclosed by ELF and loader closure",
+            "strippedLaunch": {
+              "wallNanoseconds": 333004,
+              "status": 0,
+              "signal": null,
+              "timedOut": false,
+              "userMicroseconds": 291,
+              "systemMicroseconds": 0,
+              "maxRssKib": 1600,
+              "siblingTicks": 0,
+              "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020"
+            }
+          }
+        },
+        "C++": {
+          "status": "NOT_PROVIDED",
+          "nanoseconds": null,
+          "spread": null,
+          "checksum": null,
+          "verified": false,
+          "reason": "No hand-written reference for a launch case",
+          "details": null,
+          "executableSize": null
+        },
+        "node": {
+          "status": "NOT_PROVIDED",
+          "nanoseconds": null,
+          "spread": null,
+          "checksum": null,
+          "verified": false,
+          "reason": "This engine runs source; it produces no standalone executable for this product",
+          "details": {
+            "status": "OK",
+            "nanoseconds": 38725215,
+            "spread": 1.0524632208830786,
+            "checksum": "853ff93762a06ddb",
+            "verified": true,
+            "reason": null,
+            "details": {
+              "launch": {
+                "protocol": "launch-to-exit-v1",
+                "warmups": [
+                  {
+                    "wallNanoseconds": 41436898,
+                    "status": 0,
+                    "signal": null,
+                    "timedOut": false,
+                    "userMicroseconds": 28995,
+                    "systemMicroseconds": 11984,
+                    "maxRssKib": 66084,
+                    "siblingTicks": 0,
+                    "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020"
+                  }
+                ],
+                "launches": [
+                  {
+                    "wallNanoseconds": 40866629,
+                    "status": 0,
+                    "signal": null,
+                    "timedOut": false,
+                    "userMicroseconds": 30303,
+                    "systemMicroseconds": 8851,
+                    "maxRssKib": 66032,
+                    "siblingTicks": 0,
+                    "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020"
+                  }
+                ],
+                "stdoutSha256": "853ff93762a06ddbf722c4ebe9ddd66d8f63ddaea97f521c3ecc20da7c976020",
+                "environmentSha256": "66be870c035ff9361b13b3d051dc093f1db5fd2f73a83cbd799e6e2be4af76b4"
+              },
+              "flags": [],
+              "argv": ["/home/akisarou/.asdf/installs/nodejs/26.13.0/bin/node"],
+              "cwd": "/home/akisarou/.cache/nts-full-check/runs/bench-256fac685309-1798393941839/nts-bench-session-e05ef6c2-a684-4414-9b29-8ecd154878e7/tmp/nts-bench-e54911c956a0354d-size-hello",
+              "stdout": "hello, world\n"
+            }
+          },
+          "executableSize": null
+        }
+      },
+      "verdicts": {
+        "nts C": { "node": { "kind": "NOT_COMPARABLE", "ratio": null, "tolerance": null } }
+      },
+      "builds": {
+        "version": 1,
+        "stages": [
+          {
+            "kind": "thread",
+            "column": "nts C",
+            "phase": "capture",
+            "cpu_s": 0.00011299999999891952,
+            "basis": "getrusage-RUSAGE_THREAD-v1; shared checker CPU excluded",
+            "complete": true
+          }
+        ]
+      },
+      "strippedVerdicts": {
+        "nts C": { "node": { "kind": "NOT_COMPARABLE", "ratio": null, "tolerance": null } }
+      }
+    }
+  ]
+}

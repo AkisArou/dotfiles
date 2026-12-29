@@ -9,7 +9,7 @@ import {
   ratioOf,
   regressionCount,
 } from "./bench-history.ts";
-import type { Run } from "./bench-history.ts";
+import type { History, Run } from "./bench-history.ts";
 
 type Backend = "c" | "llvm" | "jvm";
 const BACKENDS: readonly Backend[] = ["c", "llvm", "jvm"];
@@ -863,7 +863,7 @@ export function conformanceGauges(
 export function benchmarkReport(
   summary: BenchmarksSummary,
   now = Date.now(),
-  runs: readonly Run[] = [],
+  { runs, unread }: History = { runs: [], unread: [] },
   context: BenchmarksContext = {},
 ): Report {
   const progress = progressTable(runs);
@@ -882,6 +882,20 @@ export function benchmarkReport(
     ].map(sourced),
     gauges: [
       ...benchmarkGauges(summary, now),
+      ...(unread.length
+        ? [
+            {
+              id: "bench-unread",
+              label: "runs this page cannot read",
+              section: "benchmarks",
+              value: unread.length,
+              state: "red" as const,
+              why: `missing from progress and changes: ${unread
+                .map((each) => `${each.name} (schema version ${each.schemaVersion})`)
+                .join(", ")}; teach status/bench-history.ts (RUN_SCHEMAS) to read them`,
+            },
+          ]
+        : []),
       ...(regressions === undefined
         ? []
         : [

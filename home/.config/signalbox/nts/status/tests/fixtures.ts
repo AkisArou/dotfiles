@@ -301,7 +301,7 @@ export function sampleReports(
     now,
   );
   return {
-    Benchmarks: benchmarkReport(benchmarks, now, [], {
+    Benchmarks: benchmarkReport(benchmarks, now, undefined, {
       behind: { commits: 6, compiler: 2 },
       night: {
         at: iso(1),

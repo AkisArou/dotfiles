@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  benchmarkHistory,
   caseNoise,
   caseProgress,
   changes,
@@ -61,6 +65,67 @@ test("a run file is read only when it is a complete official run", () => {
     null,
   );
   assert.equal(run(1, 1, { a: 100 }).cases.get("a")?.times["nts C"]?.ns, 100);
+});
+
+/** One night cut to a row of each kind: the whole run, and the record nts retains of it. */
+const night = async (form: "whole" | "retained") =>
+  JSON.parse(
+    await readFile(new URL(`tests/bench-run-${form}.json`, import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+
+test("a retained record reads as the whole run it was made from", async () => {
+  const [whole, retained] = [await night("whole"), await night("retained")];
+  assert.deepEqual([whole["schemaVersion"], retained["schemaVersion"]], [1, 2]);
+  const read = runOf(retained)!;
+  assert.deepEqual(read, runOf(whole));
+  assert.equal(read.startedAt, "2026-12-27T18:11:50.725Z");
+  assert.equal(read.commit, "256fac685309fc9a92a34f1877b135f89569a9c1");
+  assert.deepEqual(read.comparators, { node: "v26.13.0" });
+  assert.deepEqual(
+    [...read.cases.values()].map((each) => each.kind),
+    ["throughput", "launch", "peak-rss", "executable-size"],
+  );
+  for (const [name, each] of read.cases) {
+    assert.ok(each.times["nts C"]!.ns > 0, `${name} has its measure`);
+    assert.match(each.workload, /^[0-9a-f]{64}$/, `${name} says which workload it ran`);
+  }
+  assert.equal(read.cases.get("json-scan")!.versus["nts C"]!["node"]!.kind, "WON");
+});
+
+test("a run in a format this page does not know is named, not passed over", async () => {
+  const { benchmarkReport } = await import("./records.ts");
+  const root = await mkdtemp(join(tmpdir(), "bench-history-"));
+  try {
+    const directory = join(root, "results/benchmarks/runs");
+    await mkdir(directory, { recursive: true });
+    const keep = (name: string, file: unknown) =>
+      writeFile(join(directory, `${name}.json`), JSON.stringify(file));
+    const { schemaVersion: _, ...unversioned } = await night("whole");
+    await keep("2026-12-25-a", unversioned);
+    await keep("2026-12-26-b", await night("whole"));
+    await keep("2026-12-27-c", await night("retained"));
+    await keep("2026-12-28-d", { ...(await night("retained")), schemaVersion: 3 });
+    const history = await benchmarkHistory(root);
+    assert.equal(history.runs.length, 2);
+    assert.deepEqual(history.unread, [
+      { name: "2026-12-28-d.json", schemaVersion: "3" },
+      { name: "2026-12-25-a.json", schemaVersion: "undefined" },
+    ]);
+    const unread = (each: typeof history) =>
+      benchmarkReport({ run: null, counts: null, rows: [] }, 0, each).gauges.find(
+        (gauge) => gauge.id === "bench-unread",
+      );
+    assert.equal(unread(history)!.state, "red");
+    assert.match(unread(history)!.why!, /2026-12-28-d\.json \(schema version 3\)/);
+    assert.equal(unread({ ...history, unread: [] }), undefined);
+    // Only what the newest runs reach: an old file past them hides nothing from the page.
+    assert.deepEqual(
+      (await benchmarkHistory(root, 2)).unread.map((each) => each.name),
+      ["2026-12-28-d.json"],
+    );
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });
 
 test("a machine that ran faster changes nothing; a case that slowed beyond its learnt noise does", () => {
@@ -151,9 +216,9 @@ test("every row of the Benchmarks report has its own id, so up and down step thr
   const { benchmarkReport } = await import("./records.ts");
   const { tableRows } = await import("./model.ts");
   const runs = [run(1, 1, { a: 125, b: 250 }), run(2, 1, { a: 100, b: 250 })];
-  const ids = tableRows(benchmarkReport({ run: null, counts: null, rows: [] }, 0, runs)).map(
-    (row) => row.id,
-  );
+  const ids = tableRows(
+    benchmarkReport({ run: null, counts: null, rows: [] }, 0, { runs, unread: [] }),
+  ).map((row) => row.id);
   assert.equal(new Set(ids).size, ids.length, `duplicates in ${ids.join(", ")}`);
   assert.ok(ids.includes("bench-progress/C vs Bun AOT"));
 });

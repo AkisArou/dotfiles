@@ -76,8 +76,18 @@ export type Run = {
   readonly cases: ReadonlyMap<string, RunCase>;
 };
 
+/**
+ * The run formats progress reads: a whole run (1), and the record of one whose raw samples
+ * are kept outside the repository (2). Every field below is the same in both.
+ */
+const RUN_SCHEMAS: readonly unknown[] = [1, 2];
+/** A run file in a format this reader does not know: its night is missing from progress. */
+export type UnreadRun = { readonly name: string; readonly schemaVersion: string };
+/** The newest runs progress reads, oldest first, and the files among them it could not. */
+export type History = { readonly runs: readonly Run[]; readonly unread: readonly UnreadRun[] };
+
 type RunFile = {
-  schemaVersion?: number;
+  schemaVersion?: unknown;
   id?: string;
   complete?: boolean;
   startedAt?: string;
@@ -102,9 +112,12 @@ type RunFile = {
   }[];
 };
 
-/** A run file as progress reads it; null when it is not a complete official nightly run. */
+/**
+ * A run file as progress reads it; null when it is not a complete official nightly run.
+ * The caller has checked its format (RUN_SCHEMAS).
+ */
 export function runOf(file: RunFile): Run | null {
-  if (file.schemaVersion !== 1 || file.complete !== true) return null;
+  if (file.complete !== true) return null;
   if (file.provenance?.kind !== "official nts-bench" || !Array.isArray(file.rows)) return null;
   const cases = new Map<string, RunCase>();
   for (const row of file.rows) {
@@ -147,29 +160,43 @@ export function runOf(file: RunFile): Run | null {
 }
 
 /** Each run file's reading, kept while the file is unchanged (runs are written once). */
-const read = new Map<string, { readonly mtime: number; readonly run: Run | null }>();
+const read = new Map<
+  string,
+  { readonly mtime: number; readonly run: Run | null; readonly unread?: UnreadRun }
+>();
 
-/** The newest complete official runs, oldest first, at most `limit`. */
-export async function benchmarkHistory(root: string, limit = 14): Promise<Run[]> {
+/**
+ * The newest complete official runs, at most `limit`, and each newer file whose format is
+ * not one this reads: what it holds cannot be told, so it is named rather than passed over.
+ */
+export async function benchmarkHistory(root: string, limit = 14): Promise<History> {
   const directory = join(root, "results/benchmarks/runs");
   const names = (await readdir(directory).catch(() => [] as string[]))
     .filter((name) => name.endsWith(".json"))
     .sort()
     .reverse();
   const runs: Run[] = [];
+  const unread: UnreadRun[] = [];
   for (const name of names) {
     if (runs.length >= limit) break;
     const path = join(directory, name);
     const { mtimeMs } = await stat(path);
     let known = read.get(path);
     if (known?.mtime !== mtimeMs) {
-      const run = runOf(JSON.parse(await readFile(path, "utf8")) as RunFile);
-      known = { mtime: mtimeMs, run };
+      const file = JSON.parse(await readFile(path, "utf8")) as RunFile;
+      known = RUN_SCHEMAS.includes(file.schemaVersion)
+        ? { mtime: mtimeMs, run: runOf(file) }
+        : {
+            mtime: mtimeMs,
+            run: null,
+            unread: { name, schemaVersion: String(file.schemaVersion) },
+          };
       read.set(path, known);
     }
     if (known.run) runs.push(known.run);
+    if (known.unread) unread.push(known.unread);
   }
-  return runs.reverse();
+  return { runs: runs.reverse(), unread };
 }
 
 const geomean = (values: readonly number[]) =>
