@@ -19,12 +19,13 @@ trap 'rm -r -- "$out"' EXIT
 export out
 checks=(
   "jvm-members|tooling/jvm/members.ts --check"
-  "rust-runtime-structure|tooling/gate/rust-runtime-structure.ts"
   "test-layout|tooling/gate/test-layout.ts"
   "rustfmt|tooling/gate/format-checks.ts rustfmt"
   "benchmark-identities|tooling/bench/build-records.ts --check-identities"
   "config|tooling/config/audit.mjs"
 )
+# Going with the traced Rust test selection (#1866); trees from before it still land by it.
+[[ -e tooling/gate/rust-runtime-structure.ts ]] && checks+=("rust-runtime-structure|tooling/gate/rust-runtime-structure.ts")
 # Each check says its whole result in one write, so parallel ones never interleave.
 printf '%s\n' "${checks[@]}" | taskset -c 0-3,6-31 nice -n 19 xargs -d '\n' -P 4 -I{} bash -c '
   name=${1%%|*}; read -ra command <<< "${1#*|}"
