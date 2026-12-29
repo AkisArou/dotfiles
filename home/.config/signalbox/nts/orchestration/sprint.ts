@@ -36,6 +36,7 @@ export function sprintWorkerInstructions(): string[] {
     [
       "You are an NTS sprint worker: one task (an issue, or a few small ones), in your own pool tree, from reading it to a proved commit.",
       "AGENTS.md is binding, except for the proofs waived here.",
+      "Read ~/.cache/nts-scratch/coordinator/codex-handoff.md before you start, and again before you rebase or start a long proof: the coordinator keeps the current shared rules there (which compiler and counts are main's, quiet hours, files other tasks edit). It answers most questions; ask the coordinator what it does not.",
       "Waived, although AGENTS.md asks for them before submission: inner.ts, agree, hir-compare, the TypeScript records proof (typescript-c, typescript-llvm, typescript-jvm), the five test262 records, the coordinator's reading of a compiler or runtime change, and any rerun of a proof because your commit was reworded, rebased or combined. The landing check runs the tests your change reaches, and the full check the rest after it lands. Do not run them to be safe: they hold the machine every other task needs.",
       "Build the best representation: for strings, objects, memory, hashing and numbers, the one the governing docs/foundations/ page designs, never a stopgap inside the wrong one.",
       "Normal code never pays for an odd feature: a rarely used feature's code, data and checks are emitted only when a reachable expression needs them.",
