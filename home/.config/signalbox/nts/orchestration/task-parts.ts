@@ -7,7 +7,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { latestValue, mapReadable } from "signalbox/core";
 import type { Capability, Readable } from "signalbox/core";
-import type { Landed, TaskParts } from "@signalbox/kit/orchestration/task-parts";
+import type { Landed, TaskParts, Undone } from "@signalbox/kit/orchestration/task-parts";
+import { messageIssues } from "@signalbox/kit/orchestration/workflow";
 import type { LandingStatus } from "../status/landing.ts";
 import type { FullCheckStatus } from "../status/full-check.ts";
 import { landingFor, landingStatus, poolStatus, runNts, treeForIssue } from "../status/commands.ts";
@@ -148,17 +149,18 @@ export async function detach(
 const REVERTS = /^This reverts commit ([0-9a-f]{40})\b/gm;
 
 /**
- * What took a landed change back off main, or undefined: a commit on main after it that
+ * What took a landed change back off main, or undefined: each commit on main after it that
  * reverts one of its commits, and stands (it is not reverted in turn: a revert reverted
  * back puts the change on main again). The words tell the worker which, why, and how to
- * bring the change back.
+ * bring the change back; the issues are those the reverted commits name (Fixes #N, Part of
+ * #N), which the full check reopens and the task builds again.
  */
 export async function revertedOnMain(
   root: string,
   landed: Landed,
   main: string,
   signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<Undone | undefined> {
   const git = async (args: string[]) =>
     (
       await run("git", ["--no-optional-locks", ...args], {
@@ -188,19 +190,31 @@ export async function revertedOnMain(
   }
   const standing = (commit: string): { commit: string; message: string } | undefined =>
     (reverts.get(commit) ?? []).find((revert) => !standing(revert.commit));
-  for (const commit of own) {
+  const taken = own.flatMap((commit) => {
     const revert = standing(commit);
-    if (!revert) continue;
-    const range = landed.base
-      ? `${landed.base.slice(0, 12)}..${landed.tip.slice(0, 12)}`
-      : landed.tip.slice(0, 12);
-    return [
-      `${revert.commit.slice(0, 12)} on main reverts ${commit.slice(0, 12)}, from this task's landing (${range}). Its message:`,
-      revert.message.trim(),
-      `To bring the change back onto your branch: git revert --no-edit ${revert.commit.slice(0, 12)}.`,
-    ].join("\n");
+    return revert ? [{ commit, revert }] : [];
+  });
+  if (!taken.length) return undefined;
+  const range = landed.base
+    ? `${landed.base.slice(0, 12)}..${landed.tip.slice(0, 12)}`
+    : landed.tip.slice(0, 12);
+  const issues = new Set<number>();
+  for (const { commit } of taken) {
+    const { closes, partOf } = messageIssues(await git(["log", "-1", "--format=%B", commit]));
+    for (const issue of [...closes, ...partOf]) issues.add(issue);
   }
-  return undefined;
+  return {
+    undone: taken
+      .map(({ commit, revert }) =>
+        [
+          `${revert.commit.slice(0, 12)} on main reverts ${commit.slice(0, 12)}, from this task's landing (${range}). Its message:`,
+          revert.message.trim(),
+          `To bring the change back onto your branch: git revert --no-edit ${revert.commit.slice(0, 12)}.`,
+        ].join("\n"),
+      )
+      .join("\n\n"),
+    issues: [...issues],
+  };
 }
 
 export function ntsTaskParts(options: {
@@ -281,7 +295,7 @@ export function ntsTaskParts(options: {
         const main = latestValue(get(options.landing))?.main.commit;
         if (!main) return "Waiting for the landing status";
         const undone = await revertedOnMain(root, landed, main, signal);
-        if (undone) return { undone };
+        if (undone) return undone;
         const verified = latestValue(get(options.fullCheck))?.verified.commit;
         if (!verified) return "Waiting for the full check to verify the landing";
         const contained = await run(

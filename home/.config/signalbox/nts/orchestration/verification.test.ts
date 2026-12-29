@@ -20,15 +20,15 @@ test("a landing is undone by a standing revert of one of its commits on main", a
         cwd: root,
       })
     ).stdout.trim();
-  const commit = async (name: string) => {
+  const commit = async (name: string, message = name) => {
     await writeFile(join(root, name), name);
     await git("add", name);
-    await git("commit", "-q", "-m", name);
+    await git("commit", "-q", "-m", message);
     return git("rev-parse", "HEAD");
   };
   await git("init", "-q", "-b", "main");
   const base = await commit("base");
-  const first = await commit("first");
+  const first = await commit("first", "first\n\nFixes #7");
   const tip = await commit("second");
   const landed = { base, tip };
   const other = await commit("other");
@@ -43,7 +43,8 @@ test("a landing is undone by a standing revert of one of its commits on main", a
   // The full check reverts the landing's first commit, its culprit.
   await git("revert", "--no-edit", first);
   const revert = await git("rev-parse", "HEAD");
-  const undone = (await revertedOnMain(root, landed, revert))!;
+  const { undone, issues } = (await revertedOnMain(root, landed, revert))!;
+  assert.deepEqual(issues, [7], "the issue the reverted commit names is built again");
   assert.ok(
     undone.startsWith(
       `${revert.slice(0, 12)} on main reverts ${first.slice(0, 12)}, from this task's landing (${base.slice(0, 12)}..${tip.slice(0, 12)}). Its message:\nRevert "first"\n\nThis reverts commit ${first}.`,

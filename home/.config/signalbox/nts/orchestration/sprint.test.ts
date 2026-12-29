@@ -25,7 +25,12 @@ import { sprint, sprintReviewerInstructions, sprintWorkerInstructions } from "./
 import { changedPaths, CORE_PATHS, ntsTaskParts } from "./task-parts.ts";
 
 const run = promisify(execFile);
-const TASK = { issue: 900, title: "Make the thing durable", labels: ["task", "area:runtime"] };
+const TASK = {
+  issue: 900,
+  issues: [900],
+  title: "Make the thing durable",
+  labels: ["task", "area:runtime"],
+};
 
 /** The steps a change to these paths runs, in order. */
 async function stepsFor(flow: Workflow, paths: readonly string[], signedOff = false) {
