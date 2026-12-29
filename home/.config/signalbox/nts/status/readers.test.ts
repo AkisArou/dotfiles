@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { liveReaders } from "./readers.ts";
 
 test("live NTS readers execute status commands, reject changed formats and support cancellation", async () => {
@@ -42,6 +43,15 @@ test("live NTS readers execute status commands, reject changed formats and suppo
         }),
       )})`,
     );
+    // The records a summary reads are committed: it is read again when HEAD moves.
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q");
+    const commit = () => {
+      git("add", "-A");
+      git("commit", "-qm", "records");
+    };
+    commit();
     const abort = new AbortController(),
       readers = liveReaders(root, abort.signal);
     assert.ok((await readers.Benchmarks()).tables.some((table) => table.id === "bench-run"));
@@ -61,9 +71,11 @@ test("live NTS readers execute status commands, reject changed formats and suppo
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line)),
-      [["benchmarks"], ["conformance"], ["conformance"]],
+      [["benchmarks"], ["conformance"]],
+      "a summary is not read again while HEAD stays",
     );
     await writeFile(join(root, "benchmarks.json"), JSON.stringify({ ...fixture, version: 999 }));
+    commit();
     await assert.rejects(readers.Benchmarks(), /unsupported/);
     abort.abort();
     await assert.rejects(readers.Benchmarks(), (error) => (error as Error).name === "AbortError");

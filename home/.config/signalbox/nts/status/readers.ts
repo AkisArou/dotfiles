@@ -5,25 +5,43 @@ import { readFile, stat } from "node:fs/promises";
 import { benchmarkReport, conformanceReport } from "./records.ts";
 import { benchmarkHistory } from "./bench-history.ts";
 import type { BenchmarksSummary, CheckRun, ConformanceSummary } from "./records.ts";
-import { machineReport, readLineStatus } from "./machine.ts";
+import { readLineStatus } from "./machine.ts";
+import type { MachineSnapshot } from "./machine.ts";
 import { fullCheckStatus, pinnedNode, poolStatus } from "./commands.ts";
 import type { FullCheckStatus } from "./full-check.ts";
-import type { Behind, NtsPage, Report, TableCell } from "./model.ts";
+import type { Behind, Report, TableCell } from "./model.ts";
 import { checked } from "./status.ts";
 
 const execute = promisify(execFile);
-/** Pages read on their own; Landing and Full check project the orchestration's sources. */
-export type ReadPage = Exclude<NtsPage, "Landing" | "Full check">;
-const intervals: Record<ReadPage, number> = {
+/** What the Machine page shows that changes by the second and costs little to read. */
+export type MachineNow = Omit<MachineSnapshot, "pool" | "oomKills">;
+/**
+ * What it shows that changes slowly and costs seconds of CPU to read: the pool's trees
+ * (pool.ts runs git status in each) and the day's OOM kills (a scan of the kernel log).
+ */
+export type MachineSlow = Pick<MachineSnapshot, "pool" | "oomKills">;
+/** How often each part is read while someone views it, in milliseconds. */
+export const intervals = {
   Benchmarks: 300_000,
   Conformance: 300_000,
-  Machine: 15_000,
-};
-export { intervals };
+  machine: 15_000,
+  machineSlow: 60_000,
+} as const;
+/**
+ * The records' summaries by tree and kind, with the commit each was read at. A summary
+ * reads the tree's committed records (results/), and costs seconds and over a gigabyte to
+ * compute, so it is read again only when the tree's HEAD has moved.
+ */
+const summaries = new Map<string, { readonly head: string; readonly value: unknown }>();
 export function liveReaders(
   root: string,
   signal: AbortSignal,
-): Record<ReadPage, () => Promise<Report>> {
+): {
+  Benchmarks(): Promise<Report>;
+  Conformance(): Promise<Report>;
+  machine(): Promise<MachineNow>;
+  machineSlow(): Promise<MachineSlow>;
+} {
   async function run(command: string, args: readonly string[], timeout = 30_000) {
     const result = await execute(command, [...args], {
       cwd: root,
@@ -35,6 +53,14 @@ export function liveReaders(
   }
   const json = async (args: readonly string[]) =>
     JSON.parse(await run(await pinnedNode(root), args, 60_000)) as unknown;
+  async function recordsSummary(kind: "benchmarks" | "conformance") {
+    const head = (await run("git", ["--no-optional-locks", "rev-parse", "HEAD"])).trim();
+    const known = summaries.get(`${root}\0${kind}`);
+    if (known?.head === head) return known.value;
+    const value = await json(["tooling/records/summary.ts", kind]);
+    summaries.set(`${root}\0${kind}`, { head, value });
+    return value;
+  }
   /** Main's commits after `commit`: all of them, and those to compiler/ or runtime/. */
   async function behindMain(commit: string): Promise<Behind> {
     if (!/^[a-f0-9]{7,64}$/i.test(commit)) throw new Error(`Invalid NTS record commit: ${commit}`);
@@ -93,7 +119,7 @@ export function liveReaders(
   return {
     async Benchmarks() {
       const summary = checked<BenchmarksSummary>(
-        await json(["tooling/records/summary.ts", "benchmarks"]),
+        await recordsSummary("benchmarks"),
         "benchmarks",
         // Version 2 added fields this projection does not read (references, ownBest);
         // version 3 adds each row's kind (launch, peak-rss: ratios of bytes) and cells' peakRss;
@@ -117,7 +143,7 @@ export function liveReaders(
     },
     async Conformance() {
       const summary = checked<ConformanceSummary>(
-        await json(["tooling/records/summary.ts", "conformance"]),
+        await recordsSummary("conformance"),
         "conformance",
         [1],
         "conformance",
@@ -137,8 +163,7 @@ export function liveReaders(
         Date.now(),
       );
     },
-    async Machine() {
-      const pool = await poolStatus(root, signal);
+    async machine() {
       // The machine line (nts #1324) from version 3 on, read by shape (machine.ts): a
       // version that only adds fields reads, and one that changes a field this reads
       // fails by name rather than reading as empty.
@@ -170,6 +195,15 @@ export function liveReaders(
         ],
         10_000,
       );
+      return {
+        line,
+        units: properties,
+        load: (await readFile("/proc/loadavg", "utf8")).split(" ").slice(0, 3).join(" "),
+        measurementLock: await measurementLock(),
+      };
+    },
+    async machineSlow() {
+      const pool = await poolStatus(root, signal);
       let oomKills: number | undefined;
       try {
         const log = await run(
@@ -191,14 +225,7 @@ export function liveReaders(
         const failure = error as { code?: unknown; stderr?: string };
         if (failure.code === 1 && !failure.stderr?.trim()) oomKills = 0;
       }
-      return machineReport({
-        pool,
-        line,
-        units: properties,
-        oomKills,
-        load: (await readFile("/proc/loadavg", "utf8")).split(" ").slice(0, 3).join(" "),
-        measurementLock: await measurementLock(),
-      });
+      return { pool, oomKills };
     },
   };
 }
