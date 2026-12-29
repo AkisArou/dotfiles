@@ -40,7 +40,11 @@ NTS's workflow (AGENTS.md, `docs/workflow.md`) is enforced by durable routes, no
 
 **Agent launch.** Every session's environment and native arguments come from [`host/agent-environment.ts`](host/agent-environment.ts), read once when the host starts: each tree's own node on PATH, and none of the user's own MCP servers or plugins, which serve their other projects. Codex's app-server gets `-c mcp_servers.<name>.enabled=false` for each server `codex mcp list` shows and `--disable apps`; Claude Code gets `--strict-mcp-config` and the user's plugins disabled. Signalbox's tool mount still loads: it is the Codex thread's own config and Claude's `--mcp-config`. The Codex agents run is pinned in `package.json` (`nts/node_modules/.bin` leads their PATH), not the one each tree's node install carries.
 
-**One fresh agent per task.** The `nts/task` route owns one GitHub issue, keyed `issue/<N>`. Its admission requires an open task issue that is not `state:needs-user`, `state:held` or `state:parked`. It reserves one `worker` slot, and one `file:<path>` resource per path in the card's **Paths:** line, so two tasks never edit one file concurrently. Its phases:
+**One fresh agent per task.** The `nts/task` route owns a GitHub issue, keyed `issue/<N>`. Its admission requires an open task issue that is not `state:needs-user`, `state:held` or `state:parked`. It reserves one `worker` slot until its change is submitted, and one `file:<path>` resource per path in the card's **Paths:** line until it lands, so two tasks never edit one file concurrently. `settings.json`'s `submittedTasks` bounds the changes submitted and not landed: at the bound no new task starts.
+
+**Several issues in one task.** The coordinator may give a worker other issues beside its lead (`assign_task`'s `with`, or `add_issue` while it builds): small fixes in one area that owe the same proof. The lead names the assignment, tree and branch. Each issue gets its own commit, saying `Fixes #N`, or `Part of #N` when it stays open; `report_ready` names those commits and the issues it drops. GitHub closes an issue when its `Fixes` commit reaches main, so a dropped or partly fixed one stays open and is listed again. Some commit must name the lead: the landing check otherwise adds `Fixes` for it to the last commit.
+
+A task's phases:
 
 1. **workspace**: `pool.ts take --issue N`, recovered from `pool.ts status --json` by the task's branch.
 2. **design**: a worker launched in the tree with the issue card and the rules; it reports a design.

@@ -159,7 +159,14 @@ test("a task goes from tree to verified through design approval, review and land
     const key = capability<Readable<T>>(id);
     return { key, extension: { id, provides: [provide(key, cell)] } };
   };
-  const issues = keyOf("issues", new Cell<Issue[]>([issue]));
+  const beside: Issue = {
+    ...issue,
+    id: "901",
+    number: 901,
+    title: "Name the thing",
+    body: "**Goal:** a name.\n**Paths:** tooling/gate/name.ts\n",
+  };
+  const issues = keyOf("issues", new Cell<Issue[]>([issue, beside]));
   const landingCell = new Cell<LandingStatus>();
   const landing = keyOf("landing", landingCell);
   const fullCheckCell = new Cell<FullCheckStatus>();
@@ -299,6 +306,25 @@ test("a task goes from tree to verified through design approval, review and land
   assert.match(started.at(-1)!.brief, /The latest instruction it received:\nDesign approved\./);
   assert.match(started.at(-1)!.brief, /thing\.ts owns it\./);
 
+  // The coordinator adds an issue while it is built: once the task holds the issue and its
+  // card's files, the worker is told the card and the rules, in nts's words.
+  const claims = () =>
+    read()
+      .heldResources.map((claim) => claim.resource)
+      .filter((resource) => /901|name\.ts/.test(resource))
+      .sort();
+  await report({ kind: "add", issue: 901, notes: "Same files.", from: "coordinator" }, "add-1");
+  await eventually(
+    () => messages.some((message) => /^Issue #901 joins your task/.test(message.text)),
+    "told of the added issue",
+  );
+  assert.match(
+    messages.at(-1)!.text,
+    /Coordinator's note: Same files\.\n\n## #901, Name the thing/,
+  );
+  assert.match(messages.at(-1)!.text, /says Fixes #N when it finishes issue N/);
+  assert.deepEqual(claims(), ["file:tooling/gate/name.ts", "issue/901"]);
+
   // An idle worker is nudged; its progress report holds nudges until its time;
   // after the nudges the coordinator is told; a coordinator message answers it.
   const worker = resumed.worker!.id;
@@ -404,8 +430,28 @@ test("a task goes from tree to verified through design approval, review and land
     (state) => state.phase === "build" && state.note.includes(`HEAD is ${commit}, not ${draft}`),
     "told the tree moved on, still building",
   );
-  await report({ kind: "ready", commit, summary: "focused, inner and supported green" }, "ready-1");
+  // A report says what became of each issue; the one it drops is free again.
+  await report({ kind: "ready", commit, summary: "green" }, "ready-0c");
+  await until(
+    (state) => state.phase === "build" && /Name the commit that fixes #900, #901/.test(state.note),
+    "asked for each issue's commit",
+  );
+  await report(
+    {
+      kind: "ready",
+      commit,
+      summary: "focused, inner and supported green",
+      dropped: [{ issue: 901, why: "its proof is red" }],
+    },
+    "ready-1",
+  );
   const reviewing = await phase("reviewing");
+  assert.deepEqual(
+    reviewing.dropped.map((each) => each.issue),
+    [901],
+  );
+  assert.deepEqual(claims(), []);
+  assert.doesNotMatch(started[2]!.brief, /#901/);
   assert.equal(reviewing.reviewer!.commit, commit);
   assert.equal(started.length, 3);
   assert.match(started[2]!.brief, new RegExp(`review commit ${commit}`));

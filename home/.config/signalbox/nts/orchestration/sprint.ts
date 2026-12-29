@@ -5,6 +5,7 @@
 // those two run anyway. settings.json's `workflows` says which share groups take it.
 import { agent, check, decide, workflow } from "@signalbox/kit/orchestration/workflow";
 import {
+  allLabels,
   firstSteps,
   lessonsFor,
   reviewerBrief,
@@ -33,7 +34,7 @@ function sprintReading(labels: readonly string[]): string {
 export function sprintWorkerInstructions(): string[] {
   return [
     [
-      "You are an NTS sprint worker: one issue, in your own pool tree, from reading it to a proved commit.",
+      "You are an NTS sprint worker: one task (an issue, or a few small ones), in your own pool tree, from reading it to a proved commit.",
       "AGENTS.md is binding, except for the proofs waived here.",
       "Waived, although AGENTS.md asks for them before submission: inner.ts, agree, hir-compare, the TypeScript records proof (typescript-c, typescript-llvm, typescript-jvm), the five test262 records, the coordinator's reading of a compiler or runtime change, and any rerun of a proof because your commit was reworded, rebased or combined. The landing check runs the tests your change reaches, and the full check the rest after it lands. Do not run them to be safe: they hold the machine every other task needs.",
       "Build the best representation: for strings, objects, memory, hashing and numbers, the one the governing docs/foundations/ page designs, never a stopgap inside the wrong one.",
@@ -44,7 +45,7 @@ export function sprintWorkerInstructions(): string[] {
       "- For a new tests/programs/ or tests/outcomes/ fixture, the jvm and jvm-verifies gate steps for it, with the policy rows they ask for in the same commit: the landing does not catch a missing row, and the full check goes red on it.",
       "- For a change to shared lowering, code generation or the runtime, instruction counts of every row (nts-bench --count, on a release build of your tree): rows that do not use your feature do not move. Never build or count main for the numbers before your change: ~/.cache/nts-scratch/coordinator/baseline.sh <your commit> [--rows a,b] prints them, with main's nts and nts-bench. When it finds no baseline for your branch, rebase onto main, or ask the coordinator.",
       "Commit the fix as soon as it is written and queue its build and its proofs as one job at once, then read, review your own diff or write the next part while it waits: #1856 had its fix in five minutes and held its own build back 35 more for a number from main. Wait for a job by its unit's end, never by a loop of short sleeps.",
-      "You decide how to build it. The coordinator decides every exception: a recorded case that gets worse, a count that rises, a stopgap representation, work outside the issue. Ask with ask_coordinator, giving the numbers, before you report_ready. A rise it accepts gets its row in tooling/records/native-count-acceptances.json in the same commit.",
+      "You decide how to build it. The coordinator decides every exception: a recorded case that gets worse, a count that rises, a stopgap representation, work outside your issues. Ask with ask_coordinator, giving the numbers, before you report_ready. A rise it accepts gets its row in tooling/records/native-count-acceptances.json in the same commit.",
       "A defect you find and do not fix is one line, with its path, in ~/.cache/nts-scratch/<issue>/found.md; file no issue for it.",
       "report_ready takes the commit and a short summary: the cases that now agree with node, the counts, and found.md's lines. Signalbox then runs the quick checks on that commit (generated JVM members, rustfmt, test layout, repository paths in Rust tests, benchmark identities, config), sends a failure back to you with its output, and queues the landing itself: never queue it yourself. For a refused landing, rerun only its failing step: node tooling/landing/check.ts rerun <id> --step <name>.",
       SHARED_RULES.owner,
@@ -59,7 +60,7 @@ export function sprintWorkerInstructions(): string[] {
 export function sprintReviewerInstructions(): string[] {
   return [
     [
-      "You are an NTS reviewer: one commit, read-only. Do not edit, commit, stash, reset or run anything that writes to the tree.",
+      "You are an NTS reviewer: one change, read-only. Do not edit, commit, stash, reset or run anything that writes to the tree.",
       "Block only on harm: a wrong answer, a crash, lost data, unsafe memory, or main left unprotected, each as file:line with the input that shows it. Everything else, a proof AGENTS.md asks for before submission included (this workflow waives them), is a note beside an accept.",
       "Report once with report_review. Before you wait on background work, call report_progress with what you wait for and the minutes it needs.",
     ].join("\n"),
@@ -92,8 +93,13 @@ export const sprint = workflow({
     workerInstructions: sprintWorkerInstructions,
     reviewerInstructions: sprintReviewerInstructions,
     worker: (task) =>
-      workerBrief(task, sprintReading(task.issue.labels), firstSteps(task.designStep, BUILD)),
-    workerResume: (task) => workerResumeBrief(task, sprintReading(task.issue.labels)),
-    reviewer: (task) => reviewerBrief(task, sprintReading(task.labels)),
+      workerBrief(
+        task,
+        sprintReading(allLabels(task.issue.labels, task.with)),
+        firstSteps(task.designStep, BUILD),
+      ),
+    workerResume: (task) =>
+      workerResumeBrief(task, sprintReading(allLabels(task.issue.labels, task.with))),
+    reviewer: (task) => reviewerBrief(task, sprintReading(allLabels(task.labels, task.with))),
   },
 });

@@ -13,7 +13,13 @@ import { changeOf, reviewed } from "@signalbox/kit/orchestration/workflow";
 import type { StepContext, Workflow } from "@signalbox/kit/orchestration/workflow";
 import { ntsConfig } from "../config.ts";
 import { agentEnvironment } from "../host/agent-environment.ts";
-import { firstSteps, workerBrief } from "./briefs.ts";
+import {
+  coordinatorInstructions,
+  firstSteps,
+  reviewerBrief,
+  workerBrief,
+  workerResumeBrief,
+} from "./briefs.ts";
 import { ntsQuickCheck } from "./quick-check.ts";
 import { sprint, sprintReviewerInstructions, sprintWorkerInstructions } from "./sprint.ts";
 import { changedPaths, CORE_PATHS, ntsTaskParts } from "./task-parts.ts";
@@ -194,6 +200,117 @@ test("a sprint worker is told to build at once, which proofs are waived, and wha
   // The coordinator may still ask one sprint task for a design.
   const asked = sprint.briefs!.worker!({ ...card, designStep: "approve" });
   assert.match(asked, /Do not edit code until the design is approved/);
+});
+
+const beside = {
+  number: 901,
+  title: "Name the thing",
+  body: "**Goal:** a name.",
+  labels: ["task", "area:tooling"],
+} as Issue;
+
+test("a worker with several issues gets every card and the rules for them, one issue neither", () => {
+  const resume = {
+    ...card,
+    fresh: false,
+    phase: "build",
+    designStep: null,
+    design: "",
+    commit: null,
+    note: "",
+  };
+  for (const [one, several] of [
+    [
+      workerBrief({ ...card, designStep: null }),
+      workerBrief({ ...card, with: [beside], designStep: null }),
+    ],
+    [
+      sprint.briefs!.worker!({ ...card, designStep: null }),
+      sprint.briefs!.worker!({ ...card, with: [beside], designStep: null }),
+    ],
+    [workerResumeBrief(resume), workerResumeBrief({ ...resume, with: [beside] })],
+    [
+      sprint.briefs!.workerResume!(resume),
+      sprint.briefs!.workerResume!({ ...resume, with: [beside] }),
+    ],
+  ] as const) {
+    assert.doesNotMatch(one, /several|2 issues|dropped|Part of/);
+    assert.match(several, /This task has 2 issues\. #900 leads: it names the tree, the branch/);
+    assert.match(several, /## #900, Make the thing durable\n\n\*\*Goal:\*\* durable\./);
+    assert.match(several, /## #901, Name the thing\n\n\*\*Goal:\*\* a name\./);
+    assert.match(several, /One of them must name the lead, #900/);
+    assert.match(several, /One build and one proof, at the tip/);
+    assert.match(several, /Never hold a finished fix for an unfinished one/);
+    // Its reading covers the other card's area too.
+    assert.match(several, /concurrency\.md/);
+    assert.doesNotMatch(one, /concurrency\.md/);
+  }
+});
+
+test("a reviewer reads each commit of several issues against its own card", () => {
+  const review = {
+    assignment: "a",
+    issue: 900,
+    title: issue.title,
+    commit: "a".repeat(40),
+    tree: "/tree",
+    design: "",
+    summary: "green",
+    previous: [],
+    labels: issue.labels,
+  };
+  for (const brief of [reviewerBrief, sprint.briefs!.reviewer!]) {
+    assert.doesNotMatch(brief(review), /against its own issue/);
+    const several = brief({ ...review, with: [beside] });
+    assert.match(
+      several,
+      /The change fixes #901 too, .*Read each commit against its own issue's card/,
+    );
+    assert.match(several, /## #901, Name the thing\n\n\*\*Goal:\*\* a name\./);
+  }
+});
+
+test("the coordinator is told when to merge issues, and that a submitted task holds no slot", () => {
+  const [told] = coordinatorInstructions();
+  assert.match(told!, /assign_task's with .* add_issue .*Merge two to four small fixes/);
+  assert.match(told!, /Never merge a representation change, .* a revert, an essential fix/);
+  assert.match(told!, /A submitted task .* holds none; settings\.json submittedTasks bounds those/);
+  assert.doesNotMatch(told!, /one fresh worker per issue|how many tasks run at once/);
+});
+
+// What the worker's rules for several issues rest on: the landing check, in the repository.
+test("the landing closes the lead on the last commit only when no commit names it", async (t) => {
+  const { namingIssue } = (await import(join(ntsConfig.root, "tooling/landing/git.ts"))) as {
+    namingIssue(git: { root: string }, base: string, tip: string, issue: number): string;
+  };
+  const { tree, git, commit, write } = await standInTree(t);
+  await git("config", "user.name", "T");
+  await git("config", "user.email", "t@example.invalid");
+  const base = await commit();
+  const change = async (...messages: string[]) => {
+    await git("reset", "-q", "--hard", base);
+    for (const [index, message] of messages.entries()) {
+      await write(`${index}.txt`, message);
+      await git("add", "-A");
+      await git("commit", "-q", "-m", message);
+    }
+    const tip = await git("rev-parse", "HEAD");
+    return { tip, landed: namingIssue({ root: tree }, base, tip, 900) };
+  };
+  // Named by its own commit, finished or not, whichever commit is last: landed as it is.
+  for (const lead of ["Fixes #900", "Part of #900"]) {
+    const { tip, landed } = await change(`lead\n\n${lead}`, "other\n\nFixes #901");
+    assert.equal(landed, tip, lead);
+  }
+  // Named by none: the last commit, another issue's, closes the lead.
+  const { landed } = await change("lead", "other\n\nFixes #901");
+  assert.match(
+    await git("log", "-1", "--format=%B", landed),
+    /^other\n\nFixes #901\n\nFixes #900$/,
+  );
+  // An issue beside the lead that no commit names gets nothing: it would stay open.
+  const unnamed = await change("lead\n\nFixes #900", "other");
+  assert.equal(unnamed.landed, unnamed.tip);
 });
 
 test("a reviewed worker's next steps follow how its task takes a design", () => {

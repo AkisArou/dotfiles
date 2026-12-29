@@ -12,6 +12,7 @@ import type { LandingStatus } from "../status/landing.ts";
 import type { FullCheckStatus } from "../status/full-check.ts";
 import { landingFor, landingStatus, poolStatus, runNts, treeForIssue } from "../status/commands.ts";
 import {
+  joinedBrief,
   reviewerBrief,
   reviewerInstructions,
   workerBrief,
@@ -300,6 +301,7 @@ export function ntsTaskParts(options: {
       worker: workerBrief,
       workerResume: workerResumeBrief,
       reviewer: reviewerBrief,
+      joined: joinedBrief,
       approved: (notes) =>
         `Design approved. ${notes}\nBuild it, prove it (focused tests; inner.ts --no-agree only for a change to compiler/, runtime/, tests/, Cargo or a Rust crate, while a tooling-TypeScript or docs change proves with its focused tests, the landing check running its tree checks and owed tooling tests; and your card's proof), commit, then report_ready. The landing service runs the landing check; to diagnose a landing it refused, rerun its failing step with check.ts rerun <id> --step <name>.`,
     },
