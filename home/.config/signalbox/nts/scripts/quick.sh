@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The landing's cheap checks (15 to 20 s), run in a pool tree on its committed HEAD by the
+# The landing's cheap checks (15 to 20 s; up to 45 s for a tooling change), run in a pool tree on its committed HEAD by the
 # sprint workflow's quick check (orchestration/quick-check.ts), and by hand through
 # ~/.cache/nts-scratch/coordinator/quick.sh, a link to this file.
 #
@@ -23,7 +23,15 @@ checks=(
   "rustfmt|tooling/gate/format-checks.ts rustfmt"
   "benchmark-identities|tooling/bench/build-records.ts --check-identities"
   "config|tooling/config/audit.mjs"
+  "test-timing|tooling/gate/test-timing.ts"
+  "crate-rules|tooling/gate/crate-rules.ts"
+  "old-paths|tooling/migrate/old-paths.ts"
+  "licenses|tooling/licenses/licenses.ts --check"
 )
+# Slower ones (10 to 40 s) that only a tooling change can fail.
+if ! git --no-optional-locks diff --quiet main...HEAD -- tooling; then
+  checks+=("tooling-types|tooling/gate/tooling-types.ts" "test-host|tooling/gate/test-host-audit.ts")
+fi
 # Going with the traced Rust test selection (#1866); trees from before it still land by it.
 [[ -e tooling/gate/rust-runtime-structure.ts ]] && checks+=("rust-runtime-structure|tooling/gate/rust-runtime-structure.ts")
 # Each check says its whole result in one write, so parallel ones never interleave.
