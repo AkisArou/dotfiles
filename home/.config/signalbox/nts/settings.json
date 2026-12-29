@@ -15,7 +15,7 @@
       ]
     },
     "worker": {
-      "pick": "balance",
+      "pick": "first",
       "models": [
         {
           "harness": "codex",
@@ -29,7 +29,7 @@
       ]
     },
     "reviewer": {
-      "pick": "balance",
+      "pick": "first",
       "models": [
         {
           "harness": "codex",
@@ -43,11 +43,11 @@
       ]
     }
   },
-  "workflows": {
-    "default": "sprint"
-  },
   "weights": {
     "codex": 2,
     "claude": 1
+  },
+  "workflows": {
+    "default": "sprint"
   }
 }
