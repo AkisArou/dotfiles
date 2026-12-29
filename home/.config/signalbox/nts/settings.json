@@ -43,43 +43,7 @@
       ]
     }
   },
-  "shares": [
-    {
-      "name": "foundations",
-      "share": 53,
-      "areas": [],
-      "streams": [
-        468
-      ]
-    },
-    {
-      "name": "correctness",
-      "share": 37,
-      "areas": [
-        "compiler",
-        "runtime",
-        "node",
-        "chromium",
-        "benchmarks",
-        "jvm",
-        "wasm"
-      ],
-      "streams": [
-        467
-      ]
-    },
-    {
-      "name": "tooling",
-      "share": 10,
-      "areas": [
-        "tooling",
-        "docs"
-      ],
-      "streams": [
-        472,
-        475
-      ]
-    }
-  ],
-  "workflows": { "default": "sprint" }
+  "workflows": {
+    "default": "sprint"
+  }
 }
