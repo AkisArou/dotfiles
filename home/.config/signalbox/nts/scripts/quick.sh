@@ -24,7 +24,6 @@ checks=(
   "benchmark-identities|tooling/bench/build-records.ts --check-identities"
   "config|tooling/config/audit.mjs"
   "test-timing|tooling/gate/test-timing.ts"
-  "crate-rules|tooling/gate/crate-rules.ts"
   "old-paths|tooling/migrate/old-paths.ts"
   "licenses|tooling/licenses/licenses.ts --check"
 )
@@ -33,7 +32,9 @@ if ! git --no-optional-locks diff --quiet main...HEAD -- tooling; then
   checks+=("tooling-types|tooling/gate/tooling-types.ts" "test-host|tooling/gate/test-host-audit.ts")
 fi
 # Going with the traced Rust test selection (#1866); trees from before it still land by it.
-[[ -e tooling/gate/rust-runtime-structure.ts ]] && checks+=("rust-runtime-structure|tooling/gate/rust-runtime-structure.ts")
+for going in rust-runtime-structure crate-rules; do
+  [[ -e tooling/gate/$going.ts ]] && checks+=("$going|tooling/gate/$going.ts")
+done
 # Each check says its whole result in one write, so parallel ones never interleave.
 printf '%s\n' "${checks[@]}" | taskset -c 0-3,6-31 nice -n 19 xargs -d '\n' -P 4 -I{} bash -c '
   name=${1%%|*}; read -ra command <<< "${1#*|}"

@@ -59,7 +59,7 @@ if (first === "status") console.log(JSON.stringify({ version: 1, kind: "landing"
   waiting: queue.map((sha) => ({ id: sha.slice(0, 12), sha, branch: null, issue: null, by: "t", submitted_at: "", note: null })),
   held: [], day: { landed: 0, refused: 0, held: 0, withdrawn: 0, median_wall_s: null, max_wall_s: null }, recent: [], main: { commit: null, pushed: null } }));
 else if (first === "withdraw") { writeFileSync(file, JSON.stringify(queue.filter((sha) => sha !== process.argv[3]))); }
-else { queue.push(first); writeFileSync(file, JSON.stringify(queue)); }
+else { queue.push(first); writeFileSync(file, JSON.stringify(queue)); writeFileSync(file + ".arguments", JSON.stringify(process.argv.slice(3))); }
 `;
 
 test("a task goes from tree to verified through design approval, review and landing", async (t) => {
@@ -74,6 +74,8 @@ test("a task goes from tree to verified through design approval, review and land
   await git(root, "commit", "-m", "initial");
   const initial = (await git(root, "rev-parse", "HEAD")).stdout.trim();
   process.env.STAND_IN_QUEUE = join(directory, "queue.json");
+  const submittedWith = async () =>
+    JSON.parse(await readFile(join(directory, "queue.json.arguments"), "utf8")) as string[];
 
   const messages: { to: string; text: string }[] = [];
   const started: { id: string; cwd: string; brief: string }[] = [];
@@ -486,7 +488,8 @@ test("a task goes from tree to verified through design approval, review and land
     messages.at(-1)!.text,
     /^From the coordinator: Keep the design; answer the finding\.\n\nIt decides on:\nThe review of [0-9a-f]{40} disputes/,
   );
-  await report({ kind: "ready", commit, summary: "answered the finding" }, "ready-4");
+  assert.deepEqual(await submittedWith(), ["--no-wait"]);
+  await report({ kind: "ready", commit, summary: "answered the finding", alone: true }, "ready-4");
 
   await phase("reviewing");
   await report({ kind: "review", commit, verdict: "accept", findings: "" }, "review-3");
@@ -500,6 +503,11 @@ test("a task goes from tree to verified through design approval, review and land
   await report({ kind: "signoff", accept: true, notes: "read it" }, "signoff-1");
   await phase("landing");
   assert.deepEqual(JSON.parse(await readFile(join(directory, "queue.json"), "utf8")), [commit]);
+  assert.deepEqual(
+    await submittedWith(),
+    ["--no-wait", "--alone"],
+    "its worker asked to land by itself",
+  );
 
   const answer = (state: "landed" | "refused") =>
     ({

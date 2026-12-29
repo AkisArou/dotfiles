@@ -1,6 +1,7 @@
 // How nts does what its tasks need (the kit's task route leaves these to it): a
 // tree from its pool, the coordinator's sign-off for core paths (AGENTS.md), the
 // landing check, the full check's verified, and briefs in its own terms.
+import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -247,11 +248,18 @@ export function ntsTaskParts(options: {
         const found = landingFor(await landingStatus(root, signal), commit);
         return Boolean(found.checking || found.waiting || found.held);
       },
-      async submit(tree, commit, signal) {
-        const queued = await runNts(tree, ["tooling/landing/check.ts", commit, "--no-wait"], {
-          signal,
-          timeout: 300_000,
-        });
+      // main's check.ts, run from the task's tree: a tree older than an option would ignore it.
+      async submit(tree, commit, signal, submission) {
+        const queued = await runNts(
+          tree,
+          [
+            join(root, "tooling/landing/check.ts"),
+            commit,
+            "--no-wait",
+            ...(submission?.alone ? ["--alone"] : []),
+          ],
+          { signal, timeout: 300_000 },
+        );
         if (queued.code !== 0) throw failed(`check.ts ${commit}`, queued);
       },
       async withdraw(commit, signal) {

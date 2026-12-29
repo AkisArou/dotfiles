@@ -85,6 +85,9 @@ const CHECKS = [
   "tooling/gate/format-checks.ts",
   "tooling/bench/build-records.ts",
   "tooling/config/audit.mjs",
+  "tooling/gate/test-timing.ts",
+  "tooling/migrate/old-paths.ts",
+  "tooling/licenses/licenses.ts",
 ];
 
 /** A stand-in pool tree whose checks all pass, and its git. */
