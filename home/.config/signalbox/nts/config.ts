@@ -30,7 +30,8 @@ export interface NtsConfig {
   readonly title: string;
   readonly root: string;
   readonly repo: string;
-  readonly poolRoot: string;
+  /** The folders pool trees live in: every root after the checkout. */
+  readonly poolRoots: readonly string[];
   readonly plan: string;
   readonly issueIntervalMs: number;
   readonly state: string;
@@ -47,7 +48,9 @@ export const ntsConfig: NtsConfig = {
   title: project.title,
   root,
   repo: process.env.NTS_GITHUB_REPO ?? "AkisArou/nts",
-  poolRoot: path(process.env.NTS_POOL_ROOT ?? "~/.cache/nts-pool"),
+  poolRoots: (process.env.NTS_POOL_ROOT ? [process.env.NTS_POOL_ROOT] : project.roots.slice(1)).map(
+    path,
+  ),
   plan: "docs/plan.md",
   issueIntervalMs: 120_000,
   // One state directory per project root, under XDG_STATE_HOME.

@@ -1,7 +1,7 @@
 {
   "name": "nts",
   "title": "NTS",
-  "roots": ["~/Projects/nts", "~/.cache/nts-pool"],
+  "roots": ["~/Projects/nts", "~/.cache/nts-pool", "/mnt/nts-data/nts-pool"],
   "apiPort": 4311,
   "coordinator": true,
   "state": "~/.cache/signalbox-nts-pilot"

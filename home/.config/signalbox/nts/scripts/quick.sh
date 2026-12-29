@@ -8,7 +8,7 @@
 # Exit 0: all pass. 1: a check failed; its output is shown and the last line names it.
 # 2: the tree is not in a state to check. 3: the checks could not run.
 set -uo pipefail
-[[ $(pwd -P) == */.cache/nts-pool/* ]] || { echo "run it from your pool tree"; exit 2; }
+[[ $(pwd -P) == */nts-pool/* ]] || { echo "run it from your pool tree"; exit 2; }
 [[ -z $(git --no-optional-locks status --porcelain --untracked-files=normal) ]] || { echo "uncommitted changes: commit first"; exit 2; }
 head=$(git --no-optional-locks rev-parse HEAD) || exit 2
 [[ -z ${1:-} || $head == "$1" ]] || { echo "the tree's HEAD is $head, not $1"; exit 2; }

@@ -59,7 +59,9 @@ export function createNtsProject(
       attached: settings.attachedTerminals,
       // Agents the user runs in their own tmux, in the checkout or a pool tree.
       ...(settings.discoverTerminals
-        ? { discover: (signal) => discoverTerminals([settings.root, settings.poolRoot], signal) }
+        ? {
+            discover: (signal) => discoverTerminals([settings.root, ...settings.poolRoots], signal),
+          }
         : {}),
     },
     orchestration: (inputs) =>
