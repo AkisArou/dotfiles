@@ -76,7 +76,9 @@ export const sprint = workflow({
     // Each fix's message says Fixes #N or Part of #N, as its worker reported it.
     namedFixes,
     // A step of its own, not the project's quickCheck part, which reviewed would run too.
-    check("quick-check", (step) => ntsQuickCheck(step.tree, step.change.commit, step.signal)),
+    check("quick-check", ({ tree, change, signal }) =>
+      ntsQuickCheck({ issue: change.issue, tree, commit: change.commit }, signal),
+    ),
     agent("review", { when: (step) => step.change.touches(...REVIEWED) }),
     decide(
       "signoff",
