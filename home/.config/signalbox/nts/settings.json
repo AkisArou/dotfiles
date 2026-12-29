@@ -3,7 +3,6 @@
   "submittedTasks": 6,
   "maxRounds": 2,
   "regressionFixes": 2,
-  "workflows": { "default": "reviewed", "foundations": "sprint" },
   "roles": {
     "coordinator": {
       "pick": "first",
@@ -16,7 +15,7 @@
       ]
     },
     "worker": {
-      "pick": "spread",
+      "pick": "first",
       "models": [
         {
           "harness": "codex",
@@ -30,7 +29,7 @@
       ]
     },
     "reviewer": {
-      "pick": "spread",
+      "pick": "first",
       "models": [
         {
           "harness": "codex",
@@ -47,7 +46,7 @@
   "shares": [
     {
       "name": "foundations",
-      "share": 80,
+      "share": 53,
       "areas": [],
       "streams": [
         468
@@ -55,7 +54,7 @@
     },
     {
       "name": "correctness",
-      "share": 0,
+      "share": 37,
       "areas": [
         "compiler",
         "runtime",
@@ -71,7 +70,7 @@
     },
     {
       "name": "tooling",
-      "share": 20,
+      "share": 10,
       "areas": [
         "tooling",
         "docs"
@@ -81,5 +80,6 @@
         475
       ]
     }
-  ]
+  ],
+  "workflows": { "default": "sprint" }
 }
