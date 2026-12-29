@@ -6,7 +6,11 @@
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [compiler, ...programs] = process.argv.slice(2);
+const [compiler, ...changed] = process.argv.slice(2);
+// These two refuse on purpose; the landing's step leaves them out as well.
+const programs = changed.filter(
+  (program) => !["invalid", "unsupported"].includes(basename(program)),
+);
 const gate = await import(
   pathToFileURL(join(process.cwd(), "tooling/gate/example-refusals.ts")).href
 );
