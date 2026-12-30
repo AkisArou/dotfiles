@@ -1,17 +1,15 @@
 // nts's issues live on GitHub: the tracker the kit's Needs you writes to labels an
 // issue state:needs-user while the owner's answer is awaited, then posts the
 // answer as a comment and moves the issue by its state label.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { execute } from "signalbox/core/utils";
 import type { IssueState } from "@signalbox/kit/shared/protocol";
 import type { IssueTracker } from "@signalbox/kit/orchestration/needs";
 
 /** Runs gh against the project's repository; returns stdout. */
 export type GitHub = (args: readonly string[]) => Promise<string>;
 export function gitHub(repo: string): GitHub {
-  const run = promisify(execFile);
   return async (args) =>
-    (await run("gh", [...args, "--repo", repo], { timeout: 60_000, maxBuffer: 8 << 20 })).stdout;
+    (await execute("gh", [...args, "--repo", repo], { timeout: 60_000, maxBuffer: 8 << 20 })).stdout;
 }
 
 const WAITING = "state:needs-user";

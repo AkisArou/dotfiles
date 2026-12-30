@@ -2,11 +2,10 @@
 // tree from its pool, the coordinator's sign-off for core paths (AGENTS.md), the
 // landing check, the full check's verified, and briefs in its own terms.
 import { join } from "node:path";
-import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
 import { latestValue, mapReadable } from "signalbox/core";
 import type { Capability, Readable } from "signalbox/core";
+import { execute } from "signalbox/core/utils";
 import type { Landed, TaskParts, Undone } from "@signalbox/kit/orchestration/task-parts";
 import { messageIssues } from "@signalbox/kit/orchestration/workflow";
 import type { LandingStatus } from "../status/landing.ts";
@@ -21,8 +20,6 @@ import {
   workerInstructions,
   workerResumeBrief,
 } from "./briefs.ts";
-
-const run = promisify(execFile);
 
 /** Labels that keep an issue from starting: the user's, or the plan's. */
 const BLOCKING = ["state:needs-user", "state:held", "state:parked"];
@@ -39,7 +36,7 @@ export async function changedPaths(
   commit: string,
   signal?: AbortSignal,
 ): Promise<string[]> {
-  const { stdout } = await run(
+  const { stdout } = await execute(
     "git",
     ["--no-optional-locks", "diff", "--name-only", "--no-renames", "-z", `main...${commit}`],
     { cwd: tree, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, signal },
@@ -144,7 +141,7 @@ export async function release(
   // "landed": the pool's upkeep resets it once nothing uses it.
   if ((await treeOn(root, branch, signal))?.state !== "held") return;
   const git = async (...args: string[]) =>
-    (await run("git", ["--no-optional-locks", ...args], { cwd: path, timeout: 60_000, signal }))
+    (await execute("git", ["--no-optional-locks", ...args], { cwd: path, timeout: 60_000, signal }))
       .stdout;
   if (!(await git("status", "--porcelain"))) {
     const more = /^\+/m.test(await git("cherry", "refs/heads/main", `refs/heads/${branch}`));
@@ -211,7 +208,7 @@ export async function revertedOnMain(
 ): Promise<Undone | undefined> {
   const git = async (args: string[]) =>
     (
-      await run("git", ["--no-optional-locks", ...args], {
+      await execute("git", ["--no-optional-locks", ...args], {
         cwd: root,
         timeout: 30_000,
         maxBuffer: 64 * 1024 * 1024,
@@ -362,7 +359,7 @@ export function ntsTaskParts(options: {
         if (undone) return undone;
         const verified = latestValue(get(options.fullCheck))?.verified.commit;
         if (!verified) return "Waiting for the full check to verify the landing";
-        const contained = await run(
+        const contained = await execute(
           "git",
           ["--no-optional-locks", "merge-base", "--is-ancestor", landed.tip, verified],
           { cwd: root, timeout: 30_000, signal },

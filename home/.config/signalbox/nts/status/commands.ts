@@ -61,7 +61,7 @@ export async function runNts(
   const node = await pinnedNode(cwd);
   const timeout = options.timeout ?? 60_000;
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       node,
       [...args],
       {
@@ -72,8 +72,9 @@ export async function runNts(
       },
       (error, stdout, stderr) => {
         // Stopped by its bound, not by its caller: execFile's own words ("Command failed")
-        // would hide that it ran out of time, which a fault's reader needs to know.
-        if (error?.killed && !options.signal?.aborted)
+        // would hide that it ran out of time, which a fault's reader needs to know. A
+        // stopped program that then exits 0 has no error, and its output is cut short.
+        if (child.killed && !options.signal?.aborted)
           return reject(
             new Error(
               `node ${args.join(" ")} did not finish within ${timeout / 1000} s and was stopped`,

@@ -56,3 +56,11 @@ test("a run stopped at its time bound fails saying so; a nonzero exit is still a
   caller.abort();
   await assert.rejects(running, { name: "AbortError" }, "a caller's stop is not a time bound");
 });
+
+test("a tool stopped at its time bound that then exits 0 is a failure, not an empty answer", async () => {
+  const quiet = "process.on('SIGTERM', () => process.exit(0)); setTimeout(() => {}, 30_000)";
+  await assert.rejects(
+    runNts(process.cwd(), ["-e", quiet], { timeout: 1_500 }),
+    /did not finish within 1\.5 s and was stopped$/,
+  );
+});
