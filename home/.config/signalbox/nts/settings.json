@@ -1,7 +1,7 @@
 {
   "workerSlots": 10,
   "submittedTasks": 8,
-  "maxRounds": 2,
+  "maxRounds": 4,
   "regressionFixes": 2,
   "roles": {
     "coordinator": {
