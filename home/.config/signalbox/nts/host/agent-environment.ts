@@ -39,16 +39,20 @@ export function agentEnvironment(
   // asdf's own setup puts only its shims directory there.
   const injected = (entry: string) =>
     entry.startsWith(installs) || (entry.startsWith(plugins) && entry.endsWith("/shims"));
-  return {
+  const variables = {
     ...(env.PATH === undefined
       ? {}
       : {
-          env: {
-            PATH: env.PATH.split(":")
-              .filter((entry) => !injected(entry))
-              .join(":"),
-          },
+          PATH: env.PATH.split(":")
+            .filter((entry) => !injected(entry))
+            .join(":"),
         }),
+    // Which Codex account the agents use: its home holds the login. Sessions start from
+    // the tmux server's environment, so the host's own choice is passed on by name.
+    ...(env.CODEX_HOME === undefined ? {} : { CODEX_HOME: env.CODEX_HOME }),
+  };
+  return {
+    ...(Object.keys(variables).length ? { env: variables } : {}),
     unsetEnv: EXEC_VARIABLES,
     // Codex has no allowlist of MCP servers, and an empty `mcp_servers` table merges
     // into the configured one; each server is disabled by name. The ChatGPT apps

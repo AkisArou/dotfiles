@@ -4,5 +4,6 @@
   "roots": ["~/Projects/nts", "~/.cache/nts-pool", "/mnt/nts-data/nts-pool"],
   "apiPort": 4311,
   "coordinator": true,
-  "state": "~/.cache/signalbox-nts-pilot"
+  "state": "~/.cache/signalbox-nts-pilot",
+  "codexHome": "~/.codex-work"
 }

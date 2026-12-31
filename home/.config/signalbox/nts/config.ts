@@ -20,6 +20,9 @@ const project = JSON.parse(readFileSync(new URL("./project.json", import.meta.ur
   /** Where this project's state lives, when not the per-root default. Agents' tmux
    * sessions and execution receipts are tied to it, so it moves only while no agent runs. */
   state?: string;
+  /** The Codex account agents use, by its home folder (CODEX_HOME), when not the user's
+   * default. Read when the host starts; a session keeps the one it started with. */
+  codexHome?: string;
 };
 const path = (value: string) => resolve(expandPath(value));
 const root = path(process.env.NTS_ROOT ?? project.roots[0]!);
@@ -82,5 +85,7 @@ export const ntsConfig: NtsConfig = {
     // source. Edit it by hand or from the TUI, web view or sbn; the host applies it live.
     file: fileURLToPath(new URL("./settings.json", import.meta.url)),
   },
-  agentEnvironment: agentEnvironment(),
+  agentEnvironment: agentEnvironment(
+    project.codexHome ? { ...process.env, CODEX_HOME: path(project.codexHome) } : process.env,
+  ),
 };

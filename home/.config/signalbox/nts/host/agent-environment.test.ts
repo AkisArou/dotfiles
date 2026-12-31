@@ -36,6 +36,12 @@ test("a host started without asdf's exec keeps its PATH, and one without PATH se
   assert.equal(agentEnvironment({}, none).env, undefined);
 });
 
+test("agents use the Codex account the host names, by its home", () => {
+  assert.deepEqual(agentEnvironment({ CODEX_HOME: "/home/u/.codex-work" }, none).env, {
+    CODEX_HOME: "/home/u/.codex-work",
+  });
+});
+
 test("agents start without the user's MCP servers and plugins, keeping Signalbox's mount", () => {
   const environment = agentEnvironment(
     { PATH: "/usr/bin" },
