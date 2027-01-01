@@ -31,8 +31,11 @@ checks=(
   "old-paths|tooling/migrate/old-paths.ts"
   "licenses|tooling/licenses/licenses.ts --check"
 )
-# Slower ones (10 to 40 s) that only a tooling change can fail.
-if ! git --no-optional-locks diff --quiet main...HEAD -- tooling; then
+# Slower ones (10 to 40 s) that only a change to tooling's own scripts can fail. A program list or a
+# register there is none: the audit compares with main's newest debt, so on an older base it failed
+# compiler changes for what main had since removed.
+if ! git --no-optional-locks diff --quiet main...HEAD -- \
+  ':(glob)tooling/**/*.'{ts,js,mjs,cjs,sh,json}; then
   checks+=("tooling-types|tooling/gate/tooling-types.ts" "test-host|tooling/gate/test-host-audit.ts")
 fi
 # Going with the traced Rust test selection (#1866); trees from before it still land by it.
