@@ -28,10 +28,24 @@ export interface UserHarnessConfig {
   readonly claudePlugins: readonly string[];
 }
 
+/** How nts's Codex sessions are set, beyond the user's own configuration. */
+export interface CodexSettings {
+  /** The context size, in tokens, at which a session compacts its conversation. */
+  readonly compactTokens?: number;
+}
+
 export function agentEnvironment(
   env: NodeJS.ProcessEnv = process.env,
   user: UserHarnessConfig = userHarnessConfig(env),
+  codex: CodexSettings = {},
 ): AgentEnvironment {
+  if (
+    codex.compactTokens !== undefined &&
+    !(Number.isSafeInteger(codex.compactTokens) && codex.compactTokens > 0)
+  )
+    throw new Error(
+      `codexCompactTokens must be a positive whole number, not ${codex.compactTokens}`,
+    );
   const data = env.ASDF_DATA_DIR ?? join(homedir(), ".asdf");
   const installs = join(data, "installs") + "/";
   const plugins = join(data, "plugins") + "/";
@@ -68,6 +82,11 @@ export function agentEnvironment(
       // nts's AGENTS.md is longer.
       "-c",
       "project_doc_max_bytes=131072",
+      // Codex compacts near the model's window by default, and every call resends the whole
+      // context: a smaller limit makes each call of a long session cheaper.
+      ...(codex.compactTokens === undefined
+        ? []
+        : ["-c", `model_auto_compact_token_limit=${codex.compactTokens}`]),
     ],
     claudeArgs: ["--strict-mcp-config"],
     ...(user.claudePlugins.length

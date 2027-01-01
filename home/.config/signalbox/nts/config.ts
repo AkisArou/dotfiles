@@ -23,6 +23,10 @@ const project = JSON.parse(readFileSync(new URL("./project.json", import.meta.ur
   /** The Codex account agents use, by its home folder (CODEX_HOME), when not the user's
    * default. Read when the host starts; a session keeps the one it started with. */
   codexHome?: string;
+  /** The context size, in tokens, at which Codex agents compact their conversation
+   * (model_auto_compact_token_limit), when not Codex's default near the model's window. Read
+   * when the host starts; a session keeps the one it started with. */
+  codexCompactTokens?: number;
 };
 const path = (value: string) => resolve(expandPath(value));
 const root = path(process.env.NTS_ROOT ?? project.roots[0]!);
@@ -87,5 +91,7 @@ export const ntsConfig: NtsConfig = {
   },
   agentEnvironment: agentEnvironment(
     project.codexHome ? { ...process.env, CODEX_HOME: path(project.codexHome) } : process.env,
+    undefined,
+    project.codexCompactTokens === undefined ? {} : { compactTokens: project.codexCompactTokens },
   ),
 };

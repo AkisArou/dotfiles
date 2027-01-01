@@ -75,3 +75,22 @@ test("agents start without the user's MCP servers and plugins, keeping Signalbox
     /cannot be named/,
   );
 });
+
+test("project.json's compaction limit is set on every Codex session's app-server", () => {
+  const none = { codexMcpServers: [], claudePlugins: [] };
+  assert.deepEqual(
+    agentEnvironment({}, none, { compactTokens: 200_000 }).codexServerArgs?.slice(-2),
+    ["-c", "model_auto_compact_token_limit=200000"],
+  );
+  assert.ok(
+    !agentEnvironment({}, none).codexServerArgs?.some((arg) =>
+      arg.startsWith("model_auto_compact"),
+    ),
+    "Codex's own limit when the project sets none",
+  );
+  for (const bad of [0, -1, 1.5, Number.NaN])
+    assert.throws(
+      () => agentEnvironment({}, none, { compactTokens: bad }),
+      /positive whole number/,
+    );
+});
