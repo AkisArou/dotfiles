@@ -58,7 +58,7 @@ export const SHARED_RULES = {
   waiting:
     "If you cannot go on until another issue's change lands (yours builds on it), commit what you have and call report_waiting with that issue and why: your session ends, your worker slot goes to other work, and a fresh worker resumes your task from where it stood once that issue closes. Never hold your slot idle waiting on another task.",
   progress:
-    "Before you wait on background work (a build, inner.ts, a test run), call report_progress with what you wait for and the minutes it needs; an agent idle without a report is nudged, and then the coordinator is told.",
+    "Before you wait on background work (a build, inner.ts, a test run), start it as a named unit, call wait_for_unit with the unit, the minutes it needs at most, a note and its summary file, and end your turn: one message wakes you when it ends, or when the minutes pass. Never wait by repeated short waits, sleeps, status or log calls: each sends your whole context again. Without that tool, call report_progress with what you wait for and the minutes; an agent idle without either is nudged, and then the coordinator is told.",
   units:
     "Run every heavy command (inner.ts, a test262 record, a stress batch) in its own named unit below the landing check: systemd-run --user --unit=nts-<issue>-<what> --collect -p Nice=19 -p CPUWeight=20 -p RuntimeMaxSec=<bound> --working-directory=<tree> <command>. The landing check shares this machine; your proof must not slow its verdict.",
 } as const;
