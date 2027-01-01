@@ -58,6 +58,13 @@ printf '%s\n' "${checks[@]}" | taskset -c 0-3,6-31 nice -n 19 xargs -d '\n' -P 4
   if node "${command[@]}" > "$out/$name.log" 2>&1; then echo "PASS $name"
   else echo "$name" >> "$out/failed"; printf "FAIL %s\n%s\n" "$name" "$(tail -n 40 "$out/$name.log")"; fi' _ {} ||
   { echo "the checks could not all run"; exit 3; }
-[[ -e $out/failed ]] || exit 0
+# test-host compares with main's newest debt: a tree on an older base is red for files main has since
+# mended. Only a file this branch changed is its failure; the landing audits the merged tree.
+if [[ -e $out/failed ]] && grep -qx test-host "$out/failed" &&
+  ! git --no-optional-locks diff --name-only main...HEAD | grep -qFf - "$out/test-host.log"; then
+  echo "test-host names no file of this branch: main's list is newer than its base, not a failure"
+  sed -i '/^test-host$/d' "$out/failed"
+fi
+[[ -s $out/failed ]] || exit 0
 echo "Failed: $(sort "$out/failed" | paste -sd ' ')"
 exit 1
