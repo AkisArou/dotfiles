@@ -1,5 +1,5 @@
 {
-  "workerSlots": 12,
+  "workerSlots": 13,
   "submittedTasks": 8,
   "maxRounds": 4,
   "regressionFixes": 2,
