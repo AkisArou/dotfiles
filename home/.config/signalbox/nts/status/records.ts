@@ -511,8 +511,8 @@ export interface ConformanceContext {
 }
 
 /**
- * The census: the newest wide run whose test262 census steps passed, whatever its other
- * steps did (nts #1592), with that run's own verdict; before #1592, which names no
+ * The census: the newest wide run whose test262 census steps all ended, green or red,
+ * with that run's own verdict; before #1592, which names no
  * verdict, the last green wide run. The wide steps run on `verified` a few times a day,
  * so two days is late and a week very late; a newer wide run whose census is not shown
  * is said beside it.
@@ -520,7 +520,7 @@ export interface ConformanceContext {
 function censusLabel(census: NonNullable<ConformanceSummary["census"]>): string {
   return census.verdict === undefined
     ? "last green wide run"
-    : `newest wide run with a passing census, the run ${census.verdict}`;
+    : `newest complete run, ${census.verdict}`;
 }
 function censusSource(
   census: NonNullable<ConformanceSummary["census"]>,
