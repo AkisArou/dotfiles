@@ -49,19 +49,14 @@ for going in rust-runtime-structure crate-rules; do
   [[ -e tooling/gate/$going.ts ]] && checks+=("$going|tooling/gate/$going.ts")
 done
 # A new or edited program that refuses its own functions (the landing's example-refusals step).
-# It needs the tree's build; without one the landing is the first to look.
+# It needs the tree's build of this commit; without one the landing is the first to look.
 mapfile -t programs < <(git --no-optional-locks diff --name-only --diff-filter=d main...HEAD -- tests/programs |
   cut -d/ -f1-3 | sort -u | while read -r program; do [[ -e $program/tsconfig.json ]] && echo "$program"; done)
-if ((${#programs[@]})); then
-  if [[ -x target/release/nts ]]; then
-    here=$(dirname "$(readlink -f "$0")")
-    checks+=("example-refusals|$here/changed-refusals.ts ./target/release/nts ${programs[*]}")
-  else echo "NOT CHECKED example-refusals: no target/release/nts here to run ${#programs[@]} changed program(s)"; fi
-fi
+((${#programs[@]})) && checks+=("example-refusals|$(dirname "$(readlink -f "$0")")/changed-refusals.ts ${programs[*]}")
 # Each check says its whole result in one write, so parallel ones never interleave.
 printf '%s\n' "${checks[@]}" | taskset -c 0-3,6-31 nice -n 19 xargs -d '\n' -P 4 -I{} bash -c '
   name=${1%%|*}; read -ra command <<< "${1#*|}"
-  if node "${command[@]}" > "$out/$name.log" 2>&1; then echo "PASS $name"
+  if node "${command[@]}" > "$out/$name.log" 2>&1; then grep -h "^NOT CHECKED" "$out/$name.log" || echo "PASS $name"
   else echo "$name" >> "$out/failed"; printf "FAIL %s\n%s\n" "$name" "$(tail -n 40 "$out/$name.log")"; fi' _ {} ||
   { echo "the checks could not all run"; exit 3; }
 # test-host compares with main's newest debt: a tree on an older base is red for files main has since
