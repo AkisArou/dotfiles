@@ -62,7 +62,16 @@ const patch = (commit: string) =>
     " ",
   )[0];
 const known = rows(join(coordinator, "records-known.tsv")).map(([what]) => what!);
-const waived = known.some((what) => /^[0-9a-f]{12,40}$/.test(what) && head.startsWith(what));
+/** A commit let through, or one whose compiler change is the same patch: rebased, or its jar rebuilt. */
+const waived = known.some((what) => {
+  if (!/^[0-9a-f]{12,40}$/.test(what)) return false;
+  if (head.startsWith(what)) return true;
+  try {
+    return patch(what) === patch(head);
+  } catch {
+    return false; // its commit is gone from this clone
+  }
+});
 
 /** A job's folder, in the queue or ended, when it ran this very change. */
 function* mine(): Generator<{ name: string; folder: string; waiting: boolean }> {
