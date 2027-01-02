@@ -35,6 +35,8 @@ checks=(
 mapfile -t runtime < <(git --no-optional-locks diff --name-only --diff-filter=d main...HEAD -- \
   ':(glob)runtime/c/*.'{c,h} ':(glob)runtime/c/tests/*.c')
 ((${#runtime[@]})) && checks+=("format|tooling/gate/format-checks.ts format ${runtime[*]}")
+# The TypeScript suite, run on the laptops for a compiler or runtime change: this reads its result.
+checks+=("records-evidence|$(dirname "$(readlink -f "$0")")/records-evidence.ts")
 # Slower ones (10 to 40 s) that only a change to tooling's own scripts can fail. A program list or a
 # register there is none: the audit compares with main's newest debt, so on an older base it failed
 # compiler changes for what main had since removed.

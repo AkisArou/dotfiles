@@ -210,7 +210,8 @@ test("the quick check passes a commit, or says which check failed and why", asyn
   const good = await commit();
   const passed = await check(good);
   assert.equal(passed.ok, true, passed.output);
-  assert.equal(passed.output.match(/^PASS /gm)?.length, CHECKS.length);
+  // And the laptops' TypeScript result, which this change owes none of.
+  assert.equal(passed.output.match(/^PASS /gm)?.length, CHECKS.length + 1);
   assert.doesNotMatch(passed.output, /quick-check: |memory: /);
 
   await write(
@@ -346,16 +347,68 @@ const issue = {
 } as Issue;
 const card = { assignment: "a", issue, branch: "900", tree: "/tree", instructions: "" };
 
+test("a compiler change passes only with the TypeScript suite's own verdict on it", async (t) => {
+  const { directory, tree, write, git, commit } = await standInTree(t);
+  await commit();
+  await git("checkout", "-q", "-b", "900");
+  await write("compiler/core/src/lib.rs", "fn one() {}\n");
+  const sha = await commit();
+  const coordinator = join(directory, ".cache/nts-scratch/coordinator");
+  const script = join(import.meta.dirname, "../scripts/records-evidence.ts");
+  const look = () =>
+    new Promise<Ran>((resolve) => {
+      const env = { ...process.env, XDG_CACHE_HOME: join(directory, ".cache") };
+      execFile(process.execPath, [script], { cwd: tree, env }, (error, stdout, stderr) =>
+        resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
+      );
+    });
+  const job = async (name: string, files: Record<string, string>) => {
+    for (const [file, content] of Object.entries(files)) {
+      const path = join(coordinator, "macbook-records", name, file);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, content);
+    }
+  };
+  const identity = `branch\t900\ncommit\t${sha}\nsuite\ttypescript\n`;
+  const green = (label: string) => ({ [`logs/${label}.log`]: "  reconciled\n" });
+
+  assert.match((await look()).stdout, /typescript-c was never run for this change/);
+  await job("0102-000000-a-typescript", {
+    job: identity,
+    results: "typescript-c\t0\t900\ntypescript-llvm\t0\t900\n",
+    ...green("typescript-c"),
+    ...green("typescript-llvm"),
+  });
+  const commands = "typescript-jvm\tnode x\n";
+  await job("queue/0102-000000-a-typescript-jvm", { job: identity, commands });
+  const half = await look();
+  assert.equal(half.code, 1);
+  assert.match(half.stdout, /^typescript-jvm is still in line or running/);
+  // A wrong answer is named; one the coordinator says main has too is not this change's.
+  await job("0102-000000-a-typescript-jvm", {
+    job: identity,
+    results: "typescript-jvm\t1\t600\n",
+    "logs/typescript-jvm.log": "  1  REGRESSED\n",
+    "logs/typescript-jvm.lost.txt": "REGRESSED\ttests/typescript/a.ts: pass -> wrong\n",
+  });
+  assert.match((await look()).stdout, /got worse in 1 case[^]*tests\/typescript\/a\.ts/);
+  await writeFile(join(coordinator, "records-known.tsv"), "tests/typescript/a.ts\tmain too\n");
+  assert.equal((await look()).code, 0);
+  // A reworded commit keeps its run; another change to the compiler owes its own.
+  await git("commit", "-q", "--amend", "-m", "said better");
+  assert.equal((await look()).code, 0);
+  await write("compiler/core/src/lib.rs", "fn two() {}\n");
+  await commit();
+  assert.match((await look()).stdout, /typescript-c was never run/);
+});
+
 test("a sprint worker is told to build at once, which proofs are waived, and what is owed", () => {
   const brief = sprint.briefs!.worker!({ ...card, designStep: null });
   assert.match(brief, /then build the change at its cause/);
   assert.doesNotMatch(brief, /report_design|inner\.ts/);
   assert.match(brief, /docs\/contributing\/lessons\/: soundness\.md/);
   const [told] = sprintWorkerInstructions();
-  assert.match(
-    told!,
-    /^Waived, .*inner\.ts, agree, hir-compare, the TypeScript records proof .*the five test262 records/m,
-  );
+  assert.match(told!, /^Waived, .*inner\.ts, agree, hir-compare, the five test262 records/m);
   assert.match(told!, /The coordinator decides every exception/);
   assert.match(sprintReviewerInstructions()[0]!, /^Block only on harm: /m);
   // The coordinator may still ask one sprint task for a design.
