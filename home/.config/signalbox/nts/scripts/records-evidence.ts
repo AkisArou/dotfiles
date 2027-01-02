@@ -1,6 +1,7 @@
-// Whether the TypeScript suite was compared for the change in this tree, and lost nothing. The
+// Whether the TypeScript suite, and test262's language directory for a change to the compiler's
+// core, were compared for the change in this tree, and lost nothing. The
 // laptops run it (the coordinator's macbook-records.sh) and keep each job's folder; this reads them.
-// Run by quick.sh in the task's tree. A wrong answer of #1982 reached main because nothing asked.
+// Run by quick.sh in the task's tree. #1982 and #1940 each broke main because nothing asked.
 //
 //   node records-evidence.ts
 //
@@ -72,7 +73,7 @@ function* mine(): Generator<{ name: string; folder: string; waiting: boolean }> 
     [join(jobs, "queue"), true],
   ] as const)
     for (const name of existsSync(folder) ? readdirSync(folder).sort() : []) {
-      if (!/^\d{4}-.*-typescript(-jvm)?(-again\d+)?$/.test(name)) continue;
+      if (!/^\d{4}-.*-(typescript(-jvm)?|test262)(-again\d+)?$/.test(name)) continue;
       const fields = new Map(rows(join(folder, name, "job")).map(([key, value]) => [key, value]));
       const commit = fields.get("commit");
       if (!commit || (commit !== head && fields.get("branch")?.split("-")[0] !== branch)) continue;
@@ -106,8 +107,9 @@ function verdict(folder: string, label: string): string | undefined {
 
 if (needed.length && !waived) {
   const found = [...mine()];
-  const bad = needed.flatMap((backend) => {
-    const label = `typescript-${backend}`;
+  const labels = needed.map((backend) => `typescript-${backend}`);
+  if (paths.some((path) => path.startsWith("compiler/core/"))) labels.unshift("language-c");
+  const bad = labels.flatMap((label) => {
     const said = found.filter((job) => !job.waiting).map((job) => verdict(job.folder, label));
     const last = said.filter((why) => why !== undefined).at(-1); // the newest run decides
     if (last !== undefined) return last ? [last] : [];
@@ -124,7 +126,7 @@ if (needed.length && !waived) {
     console.log(
       [
         ...bad,
-        "A compiler or runtime change lands with the TypeScript suite green on the backends it reaches. From your release build, in a unit you wait for:",
+        "A compiler or runtime change lands with these green on the backends it reaches. From your release build, in a unit you wait for:",
         `  ${coordinator}/macbook-records.sh <nts> <tree> typescript`,
         "A case that main loses too, or a loss you think is right: ask the coordinator.",
       ].join("\n"),

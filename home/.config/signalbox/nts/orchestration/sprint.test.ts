@@ -372,10 +372,14 @@ test("a compiler change passes only with the TypeScript suite's own verdict on i
   const identity = `branch\t900\ncommit\t${sha}\nsuite\ttypescript\n`;
   const green = (label: string) => ({ [`logs/${label}.log`]: "  reconciled\n" });
 
-  assert.match((await look()).stdout, /typescript-c was never run for this change/);
+  assert.match(
+    (await look()).stdout,
+    /language-c was never run[^]*typescript-c was never run for this change/,
+  );
   await job("0102-000000-a-typescript", {
     job: identity,
-    results: "typescript-c\t0\t900\ntypescript-llvm\t0\t900\n",
+    results: "language-c\t0\t300\ntypescript-c\t0\t900\ntypescript-llvm\t0\t900\n",
+    ...green("language-c"),
     ...green("typescript-c"),
     ...green("typescript-llvm"),
   });
